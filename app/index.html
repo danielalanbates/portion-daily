@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portion Daily — beta</title>
+<style>body{font-family:system-ui;max-width:640px;margin:2rem auto;padding:0 1rem}input,select,button{font-size:1rem;margin:.2rem 0}li{margin:.25rem 0}.card{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:1rem 0}</style>
+</head><body>
+<h1>Portion Daily <small>beta</small></h1>
+<div class="card"><h3>Profile</h3>
+<label>Name <input id="user" value="you"></label><br>
+<label>Sex <select id="sex"><option value="male">male</option><option value="female">female</option></select></label>
+<label>Age <input id="age" type="number" value="30" style="width:4em"></label>
+<label>Kg <input id="kg" type="number" value="80" style="width:4em"></label>
+<label>Cm <input id="cm" type="number" value="180" style="width:4em"></label><br>
+<label>Activity <select id="act"><option value="moderate">moderate</option><option value="sedentary">sedentary</option><option value="light">light</option><option value="active">active</option><option value="athlete">athlete</option></select></label>
+<label>Goal <select id="goal"><option value="cut">cut</option><option value="maintain">maintain</option><option value="surplus">surplus</option></select></label>
+<label>Motive <select id="motive"><option value="self">self-actualizing</option><option value="social">social</option><option value="fiscal">fiscal</option></select></label>
+<button id="save">Save</button> <span id="tg"></span></div>
+<div class="card"><h3>Describe your food ✨</h3>
+<input id="desc" placeholder="e.g. grilled chicken and rice bowl" style="width:70%">
+<button id="est">Estimate</button><div id="estOut"></div></div>
+<div class="card"><h3>Today's diary</h3><ul id="day"></ul>
+<label>Food <select id="food"></select></label>
+<label>Grams <input id="grams" type="number" value="200" style="width:5em"></label>
+<label>Meal <select id="meal"><option>breakfast</option><option>lunch</option><option>dinner</option><option>snacks</option></select></label>
+<button id="add">Add</button><div id="tot"></div></div>
+<div class="card"><h3>Coach</h3><div id="coach"></div><div id="meso"></div></div>
+<script type="module">
+import { targets, estimateDescribe, mesocycle, coachReply } from "./core.js";
+const base = await (await fetch("./foods.json")).json();
+const $ = id => document.getElementById(id);
+const prof = () => ({ user: $("user").value, sex: $("sex").value, age: +$("age").value, kg: +$("kg").value, cm: +$("cm").value, activity: $("act").value, goal: $("goal").value, motive: $("motive").value });
+const ukey = k => `pd.${$("user").value}.${k}`;
+const load = (k, d) => JSON.parse(localStorage.getItem(ukey(k)) ?? JSON.stringify(d));
+const save = (k, v) => localStorage.setItem(ukey(k), JSON.stringify(v));
+let userFoods = load("userFoods", []);
+const allFoods = () => [...userFoods, ...base];
+function refresh() {
+  const p = prof(), tg = targets(p);
+  $("tg").textContent = `Target ${tg.kcal} kcal P${tg.protein} C${tg.carbs} F${tg.fat}`;
+  $("food").innerHTML = allFoods().map(f => `<option value="${f.id}">${f.name}</option>`).join("");
+  const day = load("day." + new Date().toISOString().slice(0, 10), []);
+  $("day").innerHTML = day.map((d, i) => `<li>${d.meal}: ${d.name} ${d.grams}g — ${d.kcal} kcal <button data-i="${i}">x</button></li>`).join("");
+  const t = day.reduce((a, d) => ({ kcal: a.kcal + d.kcal, protein: a.protein + d.protein }), { kcal: 0, protein: 0 });
+  $("tot").textContent = `Total ${t.kcal} kcal, ${Math.round(t.protein)}g protein`;
+  $("coach").textContent = coachReply(p, t, tg);
+  $("meso").textContent = `Mesocycle: ${mesocycle(p.goal, load("start", new Date().toISOString()), 0.8).phase}`;
+  $("day").querySelectorAll("button").forEach(b => b.onclick = () => { const d2 = load("day." + new Date().toISOString().slice(0, 10), []); d2.splice(+b.dataset.i, 1); save("day." + new Date().toISOString().slice(0, 10), d2); refresh(); });
+}
+$("save").onclick = () => { if (!localStorage.getItem(ukey("start"))) save("start", new Date().toISOString()); refresh(); };
+$("est").onclick = () => {
+  const e = estimateDescribe($("desc").value, base);
+  const food = { id: "u-" + Date.now(), name: $("desc").value.slice(0, 40), ...e };
+  userFoods.push(food); save("userFoods", userFoods);
+  $("estOut").textContent = `${e.grams}g ≈ ${e.kcal} kcal P${e.protein} C${e.carbs} F${e.fat} (${e.confidence} confidence) — saved to your foods.`;
+  refresh();
+};
+$("add").onclick = () => {
+  const f = allFoods().find(x => x.id === $("food").value), g = +$("grams").value, k = g / 100;
+  const key = "day." + new Date().toISOString().slice(0, 10), day = load(key, []);
+  day.push({ meal: $("meal").value, name: f.name, grams: g, kcal: Math.round(f.kcal * k), protein: f.p * k });
+  save(key, day); refresh();
+};
+refresh();
+</script></body></html>

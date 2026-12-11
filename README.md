@@ -15,6 +15,7 @@ World-class food diary + coaching. Any skill level, to their goal.
 | Coach | Conversational guidance; plans and mesocycles are hard-coded science |
 | Motivations | Social, fiscal, self-actualizing tracks change nudges, not science |
 | Privacy | Per-user food DB in localStorage; no account; secrets never committed |
+| Data | USDA FoodData Central (CC0) via `scripts/import-usda.mjs`; Open Food Facts (ODbL) opt-in only, never bundled. See `data/SOURCES.md`. |
 
 ## Quick start
 

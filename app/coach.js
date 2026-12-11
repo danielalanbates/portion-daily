@@ -103,7 +103,7 @@ export function answer(q, ctx) {
   if (/(weekend|cheat|binge|overate|over ate|ruined|blew it|bad day)/.test(s))
     return { text: "One high day is a rounding error against the weekly trend. Don't compensate by starving tomorrow — resume your anchor meals, log honestly, and let the weekly average do the work.", chips };
   if (/(water|hydrat)/.test(s)) return { text: `A practical start is ~30–35 ml per kg per day — about ${round(p.kg * 0.033 * 10) / 10} L for you, more with heat or training. Urine pale yellow is the check.`, chips };
-  if (/(diet break|maintenance break)/.test(s)) return { text: "Every ~8 weeks of a cut, take two weeks at maintenance. It restores adherence and hunger signalling; weight usually holds or ticks up slightly. It's built into your mesocycle.", chips };
+  if (/(diet break|maintenance break)/.test(s)) return { text: "After ~8 weeks of a cut, take two weeks at maintenance. It restores adherence and hunger signalling; weight usually holds or ticks up slightly. It's built into your mesocycle.", chips };
   if (/(motivat|discourag|give up|quit|tired of)/.test(s)) return { text: `${motive(p)} Also: shrink the goal, not the habit — log one anchor meal a day and build from there.`, chips };
   if (/(how am i|progress|summary|review|week)/.test(s)) {
     const a = ctx.adapt;

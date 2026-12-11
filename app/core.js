@@ -164,18 +164,18 @@ export function estimateDescribe(text, foods) {
 // ---------- mesocycles ----------
 export function mesocycle(goal, startISO, adherence, now = Date.now()) {
   const week = Math.max(1, Math.floor((now - new Date(startISO).getTime()) / 6048e5) + 1);
-  const dietBreak = goal === "cut" && week % 8 === 0;
+  const dietBreak = goal === "cut" && (week % 10 === 9 || week % 10 === 0); // 8 weeks cutting, then a 2-week maintenance break
   const phase = dietBreak ? "diet-break" : goal;
-  return { phase, week, note: dietBreak ? "2-week maintenance break" : adherence < 0.7 ? "adherence low: shrink targets, keep anchors" : "on track" };
+  return { phase, week, note: dietBreak ? "2-week maintenance break (eat at maintenance)" : adherence < 0.7 ? "adherence low: shrink targets, keep anchors" : "on track" };
 }
 
-/** Plan of phases for the next `weeks`, per docs/COACHING_SCIENCE.md (cut → diet break; surplus → deload). */
+/** Plan of phases for the next `weeks`, per docs/COACHING_SCIENCE.md (8 wk cut → 2 wk diet break; surplus → deload every 12th week). */
 export function mesoTimeline(goal, startISO, now = Date.now(), weeks = 16) {
   const cur = mesocycle(goal, startISO, 1, now).week;
   const out = [];
   for (let w = 1; w <= weeks; w++) {
     let phase = goal;
-    if (goal === "cut" && w % 8 === 0) phase = "diet-break";
+    if (goal === "cut" && (w % 10 === 9 || w % 10 === 0)) phase = "diet-break";
     if (goal === "surplus" && w % 12 === 0) phase = "deload";
     out.push({ week: w, phase, current: w === cur });
   }

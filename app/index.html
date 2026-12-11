@@ -1,116 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Portion Daily — beta</title>
-<style>body{font-family:system-ui;max-width:640px;margin:2rem auto;padding:0 1rem}input,select,button{font-size:1rem;margin:.2rem 0}li{margin:.25rem 0}.card{border:1px solid #ccc;border-radius:8px;padding:1rem;margin:1rem 0}</style>
-</head><body>
-<h1>Portion Daily <small>beta</small></h1>
-<div class="card"><h3>Profile</h3>
-<label>Name <input id="user" value="you"></label><br>
-<label>Sex <select id="sex"><option value="male">male</option><option value="female">female</option></select></label>
-<label>Age <input id="age" type="number" value="30" style="width:4em"></label>
-<label>Kg <input id="kg" type="number" value="80" style="width:4em"></label>
-<label>Cm <input id="cm" type="number" value="180" style="width:4em"></label><br>
-<label>Activity <select id="act"><option value="moderate">moderate</option><option value="sedentary">sedentary</option><option value="light">light</option><option value="active">active</option><option value="athlete">athlete</option></select></label>
-<label>Goal <select id="goal"><option value="cut">cut</option><option value="maintain">maintain</option><option value="surplus">surplus</option></select></label>
-<label>Motive <select id="motive"><option value="self">self-actualizing</option><option value="social">social</option><option value="fiscal">fiscal</option></select></label>
-<button id="save">Save</button> <span id="tg"></span></div>
-<div class="card"><h3>Describe your food ✨</h3>
-<input id="desc" placeholder="e.g. grilled chicken and rice bowl" style="width:70%">
-<button id="est">Estimate</button><div id="estOut"></div></div>
-<div class="card"><h3>Today's diary</h3><ul id="day"></ul>
-<label>Food <select id="food"></select></label>
-<label>Grams <input id="grams" type="number" value="200" style="width:5em"></label>
-<label>Meal <select id="meal"><option>breakfast</option><option>lunch</option><option>dinner</option><option>snacks</option></select></label>
-<button id="add">Add</button><div id="tot"></div></div>
-<div class="card"><h3>External food search — optional</h3>
-<label><input type="checkbox" id="offOptIn"> Enable Open Food Facts search</label>
-<details><summary>Attribution &amp; privacy</summary>
-<p>Contains information from Open Food Facts (https://world.openfoodfacts.org), which is made available under the Open Database License (ODbL) 1.0. © Open Food Facts contributors.</p>
-<p>License: <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL) 1.0</a>. Product contents are under the Database Contents License. Enabling this sends your search terms to Open Food Facts. No Open Food Facts data is bundled with the app.</p>
-</details>
-<div id="offSearch" hidden>
-<input id="offQuery" placeholder="Search Open Food Facts" style="width:70%">
-<button id="offGo">Search</button>
-<ul id="offResults"></ul>
-</div></div>
-<div class="card"><h3>Coach</h3><div id="coach"></div><div id="meso"></div></div>
-<script type="module">
-import { targets, estimateDescribe, mesocycle, coachReply } from "./core.js";
-const starter = await (await fetch("./foods.json")).json();
-let usda = [];
-try { usda = await (await fetch("./foods-usda.json")).json(); } catch { usda = []; }
-const base = [...starter, ...usda];
-const $ = id => document.getElementById(id);
-const prof = () => ({ user: $("user").value, sex: $("sex").value, age: +$("age").value, kg: +$("kg").value, cm: +$("cm").value, activity: $("act").value, goal: $("goal").value, motive: $("motive").value });
-const ukey = k => `pd.${$("user").value}.${k}`;
-const load = (k, d) => JSON.parse(localStorage.getItem(ukey(k)) ?? JSON.stringify(d));
-const save = (k, v) => localStorage.setItem(ukey(k), JSON.stringify(v));
-let userFoods = load("userFoods", []);
-const allFoods = () => [...userFoods, ...base];
-function refresh() {
-  offSync();
-  const p = prof(), tg = targets(p);
-  $("tg").textContent = `Target ${tg.kcal} kcal P${tg.protein} C${tg.carbs} F${tg.fat}`;
-  $("food").innerHTML = allFoods().map(f => `<option value="${f.id}">${f.name}</option>`).join("");
-  const day = load("day." + new Date().toISOString().slice(0, 10), []);
-  $("day").innerHTML = day.map((d, i) => `<li>${d.meal}: ${d.name} ${d.grams}g — ${d.kcal} kcal <button data-i="${i}">x</button></li>`).join("");
-  const t = day.reduce((a, d) => ({ kcal: a.kcal + d.kcal, protein: a.protein + d.protein }), { kcal: 0, protein: 0 });
-  $("tot").textContent = `Total ${t.kcal} kcal, ${Math.round(t.protein)}g protein`;
-  $("coach").textContent = coachReply(p, t, tg);
-  $("meso").textContent = `Mesocycle: ${mesocycle(p.goal, load("start", new Date().toISOString()), 0.8).phase}`;
-  $("day").querySelectorAll("button").forEach(b => b.onclick = () => { const d2 = load("day." + new Date().toISOString().slice(0, 10), []); d2.splice(+b.dataset.i, 1); save("day." + new Date().toISOString().slice(0, 10), d2); refresh(); });
-}
-$("save").onclick = () => { if (!localStorage.getItem(ukey("start"))) save("start", new Date().toISOString()); refresh(); };
-$("est").onclick = () => {
-  const e = estimateDescribe($("desc").value, base);
-  const food = { id: "u-" + Date.now(), name: $("desc").value.slice(0, 40), ...e };
-  userFoods.push(food); save("userFoods", userFoods);
-  $("estOut").textContent = `${e.grams}g ≈ ${e.kcal} kcal P${e.protein} C${e.carbs} F${e.fat} (${e.confidence} confidence) — saved to your foods.`;
-  refresh();
-};
-$("add").onclick = () => {
-  const f = allFoods().find(x => x.id === $("food").value), g = +$("grams").value, k = g / 100;
-  const key = "day." + new Date().toISOString().slice(0, 10), day = load(key, []);
-  day.push({ meal: $("meal").value, name: f.name, grams: g, kcal: Math.round(f.kcal * k), protein: f.p * k });
-  save(key, day); refresh();
-};
-// Open Food Facts — opt-in only. No OFF request is made unless the flag is "1".
-const offKey = () => `pd.${$("user").value}.offOptIn`;
-const offOn = () => localStorage.getItem(offKey()) === "1";
-function offSync() {
-  $("offOptIn").checked = offOn();
-  $("offSearch").hidden = !offOn();
-}
-$("offOptIn").onchange = () => {
-  localStorage.setItem(offKey(), $("offOptIn").checked ? "1" : "0");
-  if (!$("offOptIn").checked) $("offResults").innerHTML = "";
-  offSync();
-};
-$("offGo").onclick = async () => {
-  if (!offOn()) return;
-  const q = $("offQuery").value.trim();
-  if (!q) return;
-  $("offResults").innerHTML = "<li>Searching…</li>";
-  let data;
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Portion Daily — food diary &amp; science-based coach</title>
+<meta name="description" content="Private, offline-first food diary with a science-based coach. No account, your data stays on your device.">
+<meta name="theme-color" content="#166534">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Portion Daily">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // set theme before first paint (no flash). "auto" follows the OS.
   try {
-    data = await (await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&json=1&page_size=10`)).json();
-  } catch { $("offResults").innerHTML = "<li>Search failed — check your connection.</li>"; return; }
-  const items = (data.products || []).filter(p => p.nutriments && p.nutriments["energy-kcal_100g"] != null);
-  if (!items.length) { $("offResults").innerHTML = "<li>No results.</li>"; return; }
-  $("offResults").innerHTML = items.map((p, i) => {
-    const n = p.nutriments;
-    const kcal = Math.round(n["energy-kcal_100g"]);
-    const prot = n.proteins_100g ?? 0, carbs = n.carbohydrates_100g ?? 0, fat = n.fat_100g ?? 0;
-    const url = p.url || `https://world.openfoodfacts.org/product/${p.code || ""}`;
-    return `<li>${p.product_name || "Unnamed product"} — ${kcal} kcal / 100 g, P${prot} C${carbs} F${fat} <button data-i="${i}">Add 100 g to diary</button><br><small>Source: <a href="${url}">Open Food Facts</a> (ODbL 1.0, © Open Food Facts contributors)</small></li>`;
-  }).join("");
-  $("offResults").querySelectorAll("button").forEach(b => b.onclick = () => {
-    const p = items[+b.dataset.i], n = p.nutriments;
-    const key = "day." + new Date().toISOString().slice(0, 10), day = load(key, []);
-    day.push({ meal: $("meal").value, name: (p.product_name || "Open Food Facts product").slice(0, 60), grams: 100, kcal: Math.round(n["energy-kcal_100g"]), protein: n.proteins_100g ?? 0 });
-    save(key, day); refresh();
-  });
-};
-refresh();
-</script></body></html>
+    const u = localStorage.getItem("pd.activeUser"), s = u && JSON.parse(localStorage.getItem(`pd.${u}.settings`) || "{}");
+    const t = (s && s.theme) || "auto";
+    document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : t;
+  } catch { /* ignore */ }
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V12l6 3.4"/></symbol>
+  <symbol id="i-coach" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-3.9A8 8 0 1 1 20 12Z"/><path d="M9 11.5h.01M12 11.5h.01M15 11.5h.01"/></symbol>
+  <symbol id="i-progress" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/></symbol>
+  <symbol id="i-you" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.7"/><path d="M4.5 20c.8-3.6 3.7-5.5 7.5-5.5s6.7 1.9 7.5 5.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8Z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
+
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <a class="brand" href="./" aria-label="Portion Daily home"><img src="assets/logo.svg" alt="Portion Daily"></a>
+    <button class="tab" data-act="nav" data-view="today"><svg class="ico"><use href="#i-today"/></svg>Today</button>
+    <button class="tab" data-act="nav" data-view="coach"><svg class="ico"><use href="#i-coach"/></svg>Coach</button>
+    <button class="tab" data-act="nav" data-view="progress"><svg class="ico"><use href="#i-progress"/></svg>Progress</button>
+    <button class="tab" data-act="nav" data-view="plan"><svg class="ico"><use href="#i-plan"/></svg>Plan</button>
+    <button class="tab" data-act="nav" data-view="you"><svg class="ico"><use href="#i-you"/></svg>You</button>
+    <div class="foot">© All rights reserved, Daniel Alan Bates<br><a href="https://batesai.org/portion-daily">batesai.org</a> · help@batesai.org</div>
+  </nav>
+  <main id="view" tabindex="-1" aria-live="polite"><p class="empty">Loading Portion Daily…</p></main>
+</div>
+<button class="btn primary fab" id="fab" data-act="open-add" hidden aria-label="Add food"><svg class="ico"><use href="#i-plus"/></svg>Add food</button>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<noscript><p style="padding:2rem">Portion Daily needs JavaScript. Nothing is sent to a server; your diary stays in this browser.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

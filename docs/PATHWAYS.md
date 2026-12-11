@@ -1,7 +1,8 @@
 # PATHWAYS — for future AIs continuing this work
 
-1. Data: add `scripts/import-usda.mjs` (FDC CC0) with source table + cite;
-   OFF behind opt-in flag with ODbL attribution screen.
+1. Data: Done — `scripts/import-usda.mjs` (FDC CC0) with source table +
+   citation in `data/SOURCES.md`; OFF behind opt-in flag with ODbL
+   attribution screen. No OFF data ships by default. (PR #1)
 2. Targets: weight-trend adapter (`docs/COACHING_SCIENCE.md` stall rule).
 3. Describe-food: provider refine via `PD_PROVIDER_URL` env at runtime only;
    never store keys; heuristic stays fallback.

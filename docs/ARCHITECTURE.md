@@ -2,8 +2,11 @@
 
 ```
 app/index.html   simple GUI, no build step
-app/app.js       diary store + estimator + coach + mesocycles + motives
+app/core.js      diary store + estimator + coach + mesocycles + motives
 app/foods.json   starter generic foods (original values)
+app/foods-usda.json  USDA FoodData Central import (generated, see data/SOURCES.md)
+scripts/import-usda.mjs  FDC (CC0) import; OFF is opt-in only, never bundled
+data/SOURCES.md  import provenance + citation
 site/            Astro snippet to mount at batesai.org/portion-daily
 tests/smoke.mjs  node checks: targets, estimator, isolation, mesocycle
 ```

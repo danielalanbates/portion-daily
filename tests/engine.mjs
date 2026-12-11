@@ -86,6 +86,20 @@ ok("store-import-validates", bad);
 users.setActive(st, "alice"); users.setActive(st, "bob"); users.remove(st, "alice");
 ok("users-registry", users.list(st).join() === "bob" && a.day("2026-12-01").length === 0 && users.active(st) === "bob");
 
+// v0.1 → v0.2 migration: live v0.1 data on the same origin must keep working
+const legacy = memoryStorage();
+legacy.setItem("pd.legacy.day.2026-12-01", JSON.stringify([{ meal: "lunch", name: "Egg", grams: 50, kcal: 70, protein: 6 }, { meal: "dinner", name: "Rice", grams: 150, kcal: 170, protein: 4 }]));
+legacy.setItem("pd.legacy.offOptIn", "1");
+legacy.setItem("pd.legacy.start", JSON.stringify("2026-11-01T00:00:00.000Z"));
+const L = makeStore(legacy, "legacy");
+ok("legacy-entries-get-ids", L.day("2026-12-01").every(e => typeof e.id === "string" && e.id.startsWith("legacy-")));
+L.updateEntry("2026-12-01", L.day("2026-12-01")[0].id, { grams: 60 });
+ok("legacy-entry-editable", L.day("2026-12-01")[0].grams === 60 && L.day("2026-12-01").length === 2);
+L.removeEntry("2026-12-01", L.day("2026-12-01")[1].id);
+ok("legacy-entry-deletable", L.day("2026-12-01").length === 1);
+ok("legacy-offopt-in-kept", L.settings().offOptIn === true);
+ok("legacy-start-kept", L.start() === "2026-11-01T00:00:00.000Z");
+
 // coach
 const ctx = { profile: { ...male, motive: "fiscal", skill: "beginner" }, tg, totals: { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }, foods: starter, rules: defaultRules(), hour: 9, loggedDays7: 0, streak: 0, weekAdherence: 0 };
 ok("coach-start-insight", insights(ctx).some(i => i.id === "start"));

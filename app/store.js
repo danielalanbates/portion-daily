@@ -34,7 +34,9 @@ export function makeStore(storage, user) {
   const set = (key, v) => storage.setItem(k(key), JSON.stringify(v));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-  const day = date => get("day." + date, []);
+  // v0.1 (live on batesai.org) stored diary entries without ids and with no `carbs`/`fat`/`meal`.
+  // Give each legacy entry a stable id on read; the next write persists it.
+  const day = date => get("day." + date, []).map((e, i) => (e && e.id ? e : { ...e, id: `legacy-${date}-${i}` }));
   const saveDay = (date, entries) => set("day." + date, entries);
 
   return {
@@ -77,7 +79,8 @@ export function makeStore(storage, user) {
     logWeight(date, kg) { const w = this.weights().filter(x => x.date !== date); w.push({ date, kg }); w.sort((a, b) => a.date.localeCompare(b.date)); set("weights", w); },
     removeWeight(date) { set("weights", this.weights().filter(x => x.date !== date)); },
 
-    settings: () => ({ theme: "auto", offOptIn: false, providerUrl: "", ...get("settings", {}) }),
+    // v0.1 kept the Open Food Facts opt-in as the raw string "1" under `offOptIn`; honour it once.
+    settings: () => ({ theme: "auto", offOptIn: get("offOptIn", null) === 1, providerUrl: "", ...get("settings", {}) }),
     saveSettings(patch) { set("settings", { ...this.settings(), ...patch }); },
 
     exportAll() {

@@ -5,7 +5,7 @@ Last updated Dec 11, 2026 (v0.2). Gaps, not bugs to fix silently — Daniel deci
 | # | Gap | Status |
 |---|---|---|
 | 1 | No allergy / histamine / kosher / banned-food enforcement | **Closed in v0.2** — `app/rules.js`, enforced everywhere food can enter the diary; tests in `tests/rules.mjs`. Keyword-based, not a medical guarantee. |
-| 2 | Live site serves the Dec 4 MVP, not this repo | **Open (deploy decision)** — v0.2 is ready; see [DEPLOY.md](DEPLOY.md). Dec 4 MVP is Worker + D1 sync + OFF search + barcode + PWA. v0.2 covers search, barcode, PWA and rules locally; it deliberately has no server sync. |
+| 2 | Live site: what it serves | **Corrected Dec 11.** `batesai.org/portion-daily/` serves **v0.1** — `index.html`, `core.js` and `foods.json` are byte-identical to `main` before v0.2 (checked by download). The earlier note that it served the Dec 4 MVP was wrong. The Worker API at `batesai.org/api/portion/*` is live (`version 2.1.0`), but the page doesn't call it. **Decision: v0.2 replaces the v0.1 page.** Still open: the website repo isn't attached to this session, and the deploy needs approval. See [DEPLOY.md](DEPLOY.md). |
 | 3 | ARCHITECTURE.md named a file that doesn't exist | **Closed** — rewritten for v0.2. |
 | 4 | USDA data generated, in review | **Closed** — merged (PR #1). |
 | 5 | USDA foods carry no fiber value | Open — extend the import script (nutrient 1079). Starter foods do have fiber. |

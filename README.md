@@ -5,7 +5,7 @@ World-class food diary + coaching. Any skill level, to their goal. Private by de
 - © All rights reserved. Daniel Alan Bates. See [LICENSE.md](LICENSE.md).
 - Project home: https://batesai.org/portion-daily — contact help@batesai.org
 - Status: **v0.2 beta** (this repo). Not tagged as a release yet — see [docs/PATHWAYS.md](docs/PATHWAYS.md).
-- ⚠️ Deployment: https://batesai.org/portion-daily has served the earlier Dec 4 MVP (Worker + D1). Shipping v0.2 there is a deploy decision — see [docs/DEPLOY.md](docs/DEPLOY.md).
+- Deployment: https://batesai.org/portion-daily currently serves **v0.1** (byte-identical to `main` before v0.2). Decision: **v0.2 replaces it** once the site repo is attached and the deploy is approved — see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## What it does
 

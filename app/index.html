@@ -23,10 +23,24 @@
 <label>Grams <input id="grams" type="number" value="200" style="width:5em"></label>
 <label>Meal <select id="meal"><option>breakfast</option><option>lunch</option><option>dinner</option><option>snacks</option></select></label>
 <button id="add">Add</button><div id="tot"></div></div>
+<div class="card"><h3>External food search — optional</h3>
+<label><input type="checkbox" id="offOptIn"> Enable Open Food Facts search</label>
+<details><summary>Attribution &amp; privacy</summary>
+<p>Contains information from Open Food Facts (https://world.openfoodfacts.org), which is made available under the Open Database License (ODbL) 1.0. © Open Food Facts contributors.</p>
+<p>License: <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License (ODbL) 1.0</a>. Product contents are under the Database Contents License. Enabling this sends your search terms to Open Food Facts. No Open Food Facts data is bundled with the app.</p>
+</details>
+<div id="offSearch" hidden>
+<input id="offQuery" placeholder="Search Open Food Facts" style="width:70%">
+<button id="offGo">Search</button>
+<ul id="offResults"></ul>
+</div></div>
 <div class="card"><h3>Coach</h3><div id="coach"></div><div id="meso"></div></div>
 <script type="module">
 import { targets, estimateDescribe, mesocycle, coachReply } from "./core.js";
-const base = await (await fetch("./foods.json")).json();
+const starter = await (await fetch("./foods.json")).json();
+let usda = [];
+try { usda = await (await fetch("./foods-usda.json")).json(); } catch { usda = []; }
+const base = [...starter, ...usda];
 const $ = id => document.getElementById(id);
 const prof = () => ({ user: $("user").value, sex: $("sex").value, age: +$("age").value, kg: +$("kg").value, cm: +$("cm").value, activity: $("act").value, goal: $("goal").value, motive: $("motive").value });
 const ukey = k => `pd.${$("user").value}.${k}`;
@@ -35,6 +49,7 @@ const save = (k, v) => localStorage.setItem(ukey(k), JSON.stringify(v));
 let userFoods = load("userFoods", []);
 const allFoods = () => [...userFoods, ...base];
 function refresh() {
+  offSync();
   const p = prof(), tg = targets(p);
   $("tg").textContent = `Target ${tg.kcal} kcal P${tg.protein} C${tg.carbs} F${tg.fat}`;
   $("food").innerHTML = allFoods().map(f => `<option value="${f.id}">${f.name}</option>`).join("");
@@ -59,6 +74,43 @@ $("add").onclick = () => {
   const key = "day." + new Date().toISOString().slice(0, 10), day = load(key, []);
   day.push({ meal: $("meal").value, name: f.name, grams: g, kcal: Math.round(f.kcal * k), protein: f.p * k });
   save(key, day); refresh();
+};
+// Open Food Facts — opt-in only. No OFF request is made unless the flag is "1".
+const offKey = () => `pd.${$("user").value}.offOptIn`;
+const offOn = () => localStorage.getItem(offKey()) === "1";
+function offSync() {
+  $("offOptIn").checked = offOn();
+  $("offSearch").hidden = !offOn();
+}
+$("offOptIn").onchange = () => {
+  localStorage.setItem(offKey(), $("offOptIn").checked ? "1" : "0");
+  if (!$("offOptIn").checked) $("offResults").innerHTML = "";
+  offSync();
+};
+$("offGo").onclick = async () => {
+  if (!offOn()) return;
+  const q = $("offQuery").value.trim();
+  if (!q) return;
+  $("offResults").innerHTML = "<li>Searching…</li>";
+  let data;
+  try {
+    data = await (await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&json=1&page_size=10`)).json();
+  } catch { $("offResults").innerHTML = "<li>Search failed — check your connection.</li>"; return; }
+  const items = (data.products || []).filter(p => p.nutriments && p.nutriments["energy-kcal_100g"] != null);
+  if (!items.length) { $("offResults").innerHTML = "<li>No results.</li>"; return; }
+  $("offResults").innerHTML = items.map((p, i) => {
+    const n = p.nutriments;
+    const kcal = Math.round(n["energy-kcal_100g"]);
+    const prot = n.proteins_100g ?? 0, carbs = n.carbohydrates_100g ?? 0, fat = n.fat_100g ?? 0;
+    const url = p.url || `https://world.openfoodfacts.org/product/${p.code || ""}`;
+    return `<li>${p.product_name || "Unnamed product"} — ${kcal} kcal / 100 g, P${prot} C${carbs} F${fat} <button data-i="${i}">Add 100 g to diary</button><br><small>Source: <a href="${url}">Open Food Facts</a> (ODbL 1.0, © Open Food Facts contributors)</small></li>`;
+  }).join("");
+  $("offResults").querySelectorAll("button").forEach(b => b.onclick = () => {
+    const p = items[+b.dataset.i], n = p.nutriments;
+    const key = "day." + new Date().toISOString().slice(0, 10), day = load(key, []);
+    day.push({ meal: $("meal").value, name: (p.product_name || "Open Food Facts product").slice(0, 60), grams: 100, kcal: Math.round(n["energy-kcal_100g"]), protein: n.proteins_100g ?? 0 });
+    save(key, day); refresh();
+  });
 };
 refresh();
 </script></body></html>

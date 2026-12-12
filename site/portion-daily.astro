@@ -1,14 +1,17 @@
 ---
 // batesai.org/portion-daily mount snippet — copy to batesai-website/src/pages/portion-daily.astro
-layout: ../layouts/main.astro
-title: Portion Daily
+// Adjust the layout import to your site's layout. Publish this repo's app/ to public/portion-daily/app/ (docs/DEPLOY.md).
+import Layout from "../layouts/main.astro";
 ---
-<h1>Portion Daily</h1>
-<p>Food diary + science-based coaching. Beta runs locally from the
-<a href="https://github.com/danielalanbates/portion-daily">portion-daily repo</a>.</p>
-<ul>
-  <li>Diary with servings + grams, totals vs targets</li>
-  <li>Describe-your-food: type it, get macro estimates, saved per-user</li>
-  <li>Coach + mesocycles from hard-coded nutrition science</li>
-</ul>
-<p>Contact: help@batesai.org</p>
+<Layout title="Portion Daily — food diary + science-based coach">
+  <h1>Portion Daily</h1>
+  <p>A private, offline-first food diary with a science-based coach. No account — your data stays on your device.</p>
+  <p><a href="/portion-daily/app/">Open the app</a> · <a href="https://github.com/danielalanbates/portion-daily">Source &amp; docs</a></p>
+  <ul>
+    <li>Diary with servings, grams and ~8,000 USDA foods; works offline</li>
+    <li>Describe-your-food: type it, get an editable macro estimate</li>
+    <li>Allergy, diet, kosher and low-histamine rules that block unsafe foods</li>
+    <li>Coach, weight-trend adjustments and mesocycles from hard-coded nutrition science</li>
+  </ul>
+  <p><small>Not medical advice. © All rights reserved, Daniel Alan Bates. Contact: help@batesai.org</small></p>
+</Layout>

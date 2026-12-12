@@ -1,0 +1,12 @@
+{
+  "name": "portion-daily",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Portion Daily — private, offline-first food diary with a science-based coach. © All rights reserved, Daniel Alan Bates. https://batesai.org/portion-daily",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "scripts": {
+    "start": "npx serve app",
+    "test": "node tests/smoke.mjs && node tests/rules.mjs && node tests/engine.mjs"
+  }
+}

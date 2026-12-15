@@ -55,14 +55,15 @@ test('everyday foods carry the right numbers and portions', () => {
   const egg = byName('Egg, whole');
   assert.equal(egg.per100.kcal, 143);
   assert.equal(egg.per100.protein, 12.6);
-  assert.deepEqual(egg.portions, [{ label: '1 large egg', grams: 50 }]);
+  assert.deepEqual(egg.portions[0], { label: '1 large egg', grams: 50 });
+  assert.ok(egg.portions.length <= 4, 'at most four portions a food');
   const chicken = byName('Chicken breast, cooked');
   assert.equal(chicken.per100.kcal, 165);
   assert.equal(chicken.per100.protein, 31);
-  assert.deepEqual(chicken.portions, [{ label: '3 oz', grams: 85 }]);
+  assert.deepEqual(chicken.portions[0], { label: '3 oz', grams: 85 });
   const rice = byName('White rice, cooked');
   assert.equal(rice.per100.kcal, 130);
-  assert.deepEqual(rice.portions, [{ label: '1 cup cooked', grams: 158 }]);
+  assert.deepEqual(rice.portions[0], { label: '1 cup cooked', grams: 158 });
   assert.equal(byName('Olive oil').per100.fat, 100);
   assert.equal(byName('Broccoli').per100.kcal, 34);
 });

@@ -101,10 +101,30 @@ export function coverage(food, qWords) {
 }
 
 /**
+ * How well a product's words follow the typed order: 2 for each typed word
+ * that stands right after the one typed before it, 1 when it only comes
+ * later. "chocolate milk" scores 2 on "Chocolate Milk", 0 on "Milk Chocolate".
+ */
+export function orderScore(textWords, qWords) {
+  const at = qWords.map((w) => textWords.findIndex((n) => covers([n], w)));
+  let score = 0;
+  for (let i = 1; i < at.length; i += 1) {
+    if (at[i] < 0 || at[i - 1] < 0) continue;
+    if (at[i] - at[i - 1] === 1) score += 2; else if (at[i] > at[i - 1]) score += 1;
+  }
+  return score;
+}
+
+/**
  * Rank packaged results for a query: most typed words covered first; on a
- * tie, the product whose own name holds the distinctive words (the ones most
- * results lack, like "phish" rather than the brand "ben jerry") comes first;
- * then the shorter (less padded) name, then the order the source gave.
+ * tie, the manufacturer's own label (USDA Branded Foods, source 'fdc') before
+ * a crowd-sourced entry (Dec 15 2026: for "quest protein bar" seven volunteer
+ * entries named exactly that, with calories from 180 to 338 per 100 g, stood
+ * above every label product, whose names are the flavor and whose brand is
+ * "Quest"); then the product whose own name holds the distinctive words (the
+ * ones most results lack, like "phish" rather than the brand "ben jerry");
+ * then the one whose brand and name hold the words in the order typed; then
+ * the shorter (less padded) name, then the order the source gave.
  */
 export function rankPackaged(foods, query) {
   const q = queryWords(query);
@@ -114,15 +134,17 @@ export function rankPackaged(foods, query) {
     .map((f, i) => {
       const nameWords = words(f.name);
       const own = q.filter((w) => !common.has(w) && covers(nameWords, w)).length;
-      return { f, i, c: coverage(f, q), own, len: nameWords.length };
+      return { f, i, c: coverage(f, q), own, ord: orderScore(words(`${f.brand || ''} ${f.name || ''}`), q), src: f.source === 'fdc' ? 0 : 1, len: nameWords.length };
     })
-    .sort((a, b) => (b.c - a.c) || (b.own - a.own) || (a.len - b.len) || (a.i - b.i))
+    .sort((a, b) => (b.c - a.c) || (a.src - b.src) || (b.own - a.own) || (b.ord - a.ord) || (a.len - b.len) || (a.i - b.i))
     .map((x) => x.f);
 }
 
 /**
- * Keep the first of each product: same barcode, or the same name, brand and
- * calories (Open Food Facts often has one product under several barcodes).
+ * Keep the first of each product: same barcode (leading zeros aside: one
+ * source writes a UPC with 12 digits, another with 13), or the same name,
+ * brand and calories (Open Food Facts often has one product under several
+ * barcodes).
  */
 export function dedupe(foods) {
   const seen = new Set();
@@ -130,8 +152,9 @@ export function dedupe(foods) {
   for (const f of foods) {
     const kcal = f.per100 && Number.isFinite(f.per100.kcal) ? Math.round(f.per100.kcal) : '';
     const same = `${words(f.name).join(' ')}|${words(f.brand).join(' ')}|${kcal}`;
-    if ((f.code && seen.has(f.code)) || seen.has(same)) continue;
-    if (f.code) seen.add(f.code);
+    const code = f.code ? String(f.code).replace(/^0+/, '') : '';
+    if ((code && seen.has(code)) || seen.has(same)) continue;
+    if (code) seen.add(code);
     seen.add(same);
     out.push(f);
   }

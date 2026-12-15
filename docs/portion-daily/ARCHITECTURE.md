@@ -55,7 +55,8 @@ public/portion-daily/
      ladder.js motivation.js nutrition.js planner.js balance.js habits.js insights.js
      money.js rules.js describe.js (shared with the Worker's /parse)
   js/coach/                  brain.js templates.js nlu.js model.json chat.js
-  js/data/                   foods-generic.json (USDA, public domain) foods.js
+  js/data/                   foods-generic.json foods-micros.json (USDA, public domain) foods.js
+                             packaged.js (Open Food Facts queries, ranking) brands.js (USDA label index: reader and format)
   js/ui/                     dom.js router.js charts.js scanner.js describe-sheet.js screens/*.js
 ```
 
@@ -330,6 +331,7 @@ rate-limited per device and per IP.
 | `GET /health` | `{ ok, version }` |
 | `GET /search?q=&page=` | Open Food Facts search → `{ results: [Food] }` (edge-cached 24 h) |
 | `GET /barcode/:code` | Open Food Facts product → `{ product: Food \| null }` (edge-cached) |
+| `GET /brands/v1/…` | **Not Worker code**: the brand-food index, static files served by Cloudflare from the Worker's `[assets]` folder without running the Worker (free, unlimited). `meta.json`, `i/<n>.json` (products), `p/<abc>.json` and `t/<word>.json` (word index). A path with no file reaches the Worker: a missing word list (`p/`) answers `{}`, anything else 404, both with open CORS. See "Brand-name foods" below |
 | `GET/POST/DELETE /sync` | opt-in backup snapshot, one per device, ≤ 1.5 MB |
 | `POST /sync/link` , `POST /sync/claim` | move a backup to another device with a short one-time code |
 | `POST /social/profile`, `POST /social/status`, `POST /social/buddy`, `GET /social/feed`, `POST /social/cheer`, `POST /social/circle`, `DELETE /social` | accountless community |
@@ -347,9 +349,9 @@ Paths are under `/api/portion`. Food results also carry the v1 field names
 ## Tests and checks
 
 ```bash
-node --test tests/portion-daily/*.test.mjs   # 383 tests: engine, keeper, coach (gate, model, brain, chat), schema, worker, site files
+node --test tests/portion-daily/*.test.mjs   # 405 tests: engine, keeper, coach (gate, model, brain, chat), schema, worker, site files
 node tools/portion-daily/serve.mjs 8788      # static server that behaves like Pages for /portion-daily/
-python3 tests/portion-daily/browser_check.py http://127.0.0.1:8788/portion-daily/   # 29 checks in the installed Chrome, headless (--only <name>, --verbose, --timeout <s>, --live)
+python3 tests/portion-daily/browser_check.py http://127.0.0.1:8788/portion-daily/   # 30 checks in the installed Chrome, headless (--only <name>, --verbose, --timeout <s>, --live)
 node tools/portion-daily/train_nlu.mjs --dim 2048   # retrain the coach's intent model after editing the corpus
 node tools/portion-daily/build_precache.mjs  # after ANY change under public/portion-daily/: stamps sw.js (a test fails if stale)
 ```
@@ -371,8 +373,11 @@ deciding which side is wrong.
 ## Release
 
 1. Branch `claude/*` or `muse/*` → pull request → Cloudflare preview build.
-2. Worker changes: `cd workers/portion-daily && wrangler deploy` (Mac), then
-   `curl https://batesai.org/api/portion/health`.
+2. Worker changes: `tools/portion-daily/deploy_worker.sh` (Mac). It deploys
+   the Worker **and** the brand-food index, refuses when the index folder is
+   missing or incomplete, then checks the live site. Never run a bare
+   `wrangler deploy` from a fresh checkout: it would publish a Worker without
+   the index. `deploy_worker.sh --check` only checks the live site.
 3. Run `node tools/portion-daily/build_precache.mjs` and commit `sw.js`. Bump
    `APP_VERSION` in `js/core/schema.js` for a release users should notice.
 4. Merge to `main` → live in about two minutes.
@@ -385,6 +390,62 @@ deciding which side is wrong.
    run the unit tests there, open a pull request, merge, and
    `gh release create vX.Y.Z` on the mirror. The script copies the app, docs,
    tests and tools and leaves out everything that needs the Worker.
+
+### Brand-name foods (Dec 15 2026)
+
+- Source: USDA FoodData Central "Branded Foods" (public domain): the label as
+  each manufacturer filed it, 434,001 products in the 2026-10-29 release.
+  409,551 are kept (left out: no energy or macronutrients, a label that cannot
+  be right by `plausibleLabel`, a serving not in g or ml, not sold in the US,
+  baby food and supplements).
+- Why static files: a database search would run Worker code on every
+  keystroke (10 ms CPU on the free plan) and a bulk import would pass D1's
+  free limit of 100,000 rows written a day, which blocks every D1 query,
+  account sync included. Static assets are served from Cloudflare's edge
+  without running the Worker, free and unlimited; the limits are 20,000 files
+  and 25 MiB a file (the index is about 13,000 files, 170 MB, largest 138 KB).
+- `js/data/brands.js` defines the format and reads it; the build script
+  imports the same functions to write it, so the two cannot drift.
+  - Products are sorted by barcode (GTIN-14), 64 to a file `i/<n>.json`. A
+    barcode starts with the maker's prefix, so one brand's products sit
+    together. `meta.json` lists the first barcode of each file: a barcode
+    lookup is a binary search and one file.
+  - Words of "brand name" are indexed with a plural rule (`stem`,
+    `indexStems`). `p/<first three letters>.json` holds every word with that
+    start: its postings, or a count when the word is in 300 products or more
+    and has its own `t/<word>.json`. A posting packs the gap to the previous
+    product, the word's place in the name (0 to 7) and the name's word count.
+  - A search downloads the word files, intersects them, orders the hits by
+    words-in-typed-order and then fewest words, and downloads at most 8
+    product files for the best 24. A half-typed last word stands for the most
+    used longer words. If no product has every word, products missing one
+    word are accepted. The same product in several package sizes is indexed
+    once; each barcode still resolves.
+- `core/api.js`: `searchPackaged` asks the label index and Open Food Facts
+  side by side, puts label products first so `dedupe` keeps the label when
+  both hold a barcode, and ranks with `rankPackaged` (words covered, then
+  label before crowd-sourced, then words in the product's own name, then
+  typed order, then the shorter name). A product Open Food Facts holds
+  without numbers is looked up in the label index by barcode. `lookupBarcode`
+  tries the label index first. A missing or failing index never breaks a
+  search: it answers empty and Open Food Facts carries on. Label names are
+  English, so text search skips the index in other food languages.
+- A label product is a Food with `source: 'fdc'`, id `fdc:<fdcId>`, the
+  label's serving as its one portion, the ingredient list (so food rules can
+  read it; `engine/rules.js` treats `fdc` like `off` for the allergy check)
+  and no vitamin data. The food sheet says where the numbers come from
+  (`sourceNote`).
+- Build and deploy (Mac; the files are not in git):
+  `tools/portion-daily/fetch_usda.sh <folder> --branded`,
+  `node tools/portion-daily/build_branded.mjs <folder>` (one minute, writes
+  `workers/portion-daily/brand-assets/`), `tools/portion-daily/deploy_worker.sh`.
+  A new USDA release (April and October): change the date in `fetch_usda.sh`,
+  rebuild, deploy. A format change: bump `BRANDS.VERSION`, so old cached apps
+  keep reading the old folder until they update.
+- Tests: `tests/portion-daily/brands.test.mjs` builds an index from fifteen
+  invented products (`fixtures/make_brand_fixture.mjs`) and reads it back; the
+  same small index is committed under `fixtures/brand-assets/` and served by
+  the browser check (`mock_api(s, brands=True)`).
 
 ### Food rules (Dec 13 2026)
 
@@ -414,5 +475,5 @@ The owner asked for "an option to set an alarm or not under the meals section".
 ### Micronutrients level (Dec 13 2026)
 - Tracking mode `micros` (level 4, ladder tier 3, so the ladder never suggests it). The legacy mode `advanced` is migrated to `micros` in `core/schema.js`. Every list of "number" modes includes `micros`.
 - It behaves like Full macros plus a Today card "Vitamins and minerals" (`microsCard` in `ui/screens/today.js`, Today key `micros`, placed after the weekly balance) and a vitamins line on the food sheet (`ui/food-sheet.js`).
-- Data: `tools/portion-daily/extract_micros.mjs <FDC csv folder> [...]` streams USDA `food_nutrient.csv`, keeps only foods in `foods-generic.json`, and writes `js/data/foods-micros.json` and `js/data/micros-meta.js`. Run `node tools/portion-daily/build_precache.mjs` after it. Until the data file is committed the option is hidden in setup and More → How you track, and the card never shows.
+- Data: `node tools/portion-daily/build_foods.mjs --bulk <folder>` writes `js/data/foods-micros.json` and `js/data/micros-meta.js` together with the food table (since v2.2.0: 12,825 foods, so the level is on). `tools/portion-daily/extract_micros.mjs <FDC csv folder> [...]` is the older way from USDA's CSV download and shares the writer (`writeMicros`). Run `node tools/portion-daily/build_precache.mjs` after either. With `MICROS_COUNT` 0 the option is hidden in setup and More → How you track, and the card never shows.
 - Values are looked up at render time by the entry's `foodId`, so nothing new is stored in entries and old diaries count. Packaged (Open Food Facts), custom and quick-add foods have no vitamin data; the card states the share covered.

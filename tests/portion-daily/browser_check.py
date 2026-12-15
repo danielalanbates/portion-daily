@@ -239,6 +239,7 @@ def check_setup_builds_a_safe_plan(s):
     assert abs(st["profile"]["heightCm"] - 180.34) < 0.1, st["profile"]["heightCm"]
     assert st["profile"]["resistanceTraining"] is True
     assert st["profile"]["screen"]["answeredAt"] and st["profile"]["screen"]["scoff"] == [False] * 5
+    assert st["weights"], f"setup saved no first weight (goal start weight: {st['goal'].get('startWeightKg')})"
     assert abs(st["weights"][-1]["kg"] - 89.81) < 0.05, st["weights"]
     assert st["prefs"]["trackingMode"] == "calories" and st["prefs"]["skillLevel"] == 2
     assert st["prefs"]["meals"]["names"] == ["Breakfast", "Lunch", "Dinner"]
@@ -361,12 +362,29 @@ OFF_HIT = {
 }
 
 
-def mock_api(s, results=None, product=None):
-    """Answer the food API from the test, so checks do not depend on the network."""
+BRAND_FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "brand-assets")
+
+
+def mock_api(s, results=None, product=None, brands=False):
+    """Answer the food API from the test, so checks do not depend on the network.
+    brands=True serves the small invented label index in tests/portion-daily/fixtures/brand-assets
+    (built by fixtures/make_brand_fixture.mjs); otherwise the app is told there is no label index."""
     import json as _json
 
     def handle(route):
         url = route.request.url
+        if "/brands/" in url:
+            path = os.path.join(BRAND_FIXTURE, url.split("?")[0].split("://", 1)[1].split("/", 1)[1])
+            cors = {"Access-Control-Allow-Origin": "*"}
+            if brands and os.path.isfile(path):
+                with open(path, "rb") as fh:
+                    route.fulfill(status=200, content_type="application/json", body=fh.read(), headers=cors)
+            elif brands and "/p/" not in url:
+                route.fulfill(status=404, content_type="application/json", body='{"error":"not found"}', headers=cors)
+            else:
+                # No index (or no word that starts like this): an empty answer, as the server gives.
+                route.fulfill(status=200, content_type="application/json", body="{}", headers=cors)
+            return
         if "/search" in url:
             body = {"results": results if results is not None else [OFF_HIT]}
         elif "/barcode/" in url:
@@ -448,6 +466,47 @@ def check_log_food_three_ways(s):
     # recents now offer one-tap logging
     page.locator('#tabbar [data-tab="add"]').click()
     page.get_by_role("button", name="Home granola").first.wait_for(timeout=3000)
+
+
+def check_brand_foods_search_and_barcode(s):
+    """Brand-name foods from the label index: found by words and by barcode, logged with the label's serving."""
+    mock_api(s, results=[], brands=True)
+    page = s.open()
+    run_setup(s)
+    page.locator('#tabbar [data-tab="add"]').click()
+    # words: the closest name first; the same product in another box size shows once
+    page.get_by_label("Search foods").fill("northfield oat rings")
+    row = page.get_by_role("button", name="Oat Rings Northfield Oats")
+    row.first.wait_for(timeout=5000)
+    titles = page.locator("main .list-row .list-title").all_inner_texts()
+    assert titles.count("Oat Rings") == 1, titles
+    assert titles.index("Oat Rings") < titles.index("Honey Nut Oat Rings Cereal"), titles
+    s.shot("brand-search")
+    row.first.click()
+    sheet = page.get_by_role("dialog", name="Oat Rings")
+    sheet.wait_for(timeout=3000)
+    assert page.get_by_label("Unit").evaluate("el => el.options[el.selectedIndex].text") == "1 cup (28 g)"
+    assert sheet.locator("[data-source='fdc']").inner_text().startswith("Numbers from the manufacturer's label")
+    s.shot("brand-sheet")
+    click(page, "Add", exact=True)
+    t = today_totals(s)
+    assert t["n"] == 1 and t["kcal"] == 100 and t["names"] == ["Oat Rings"], t
+    assert page.evaluate("() => Object.values(window.portionDaily.state.days).flatMap(d => d.entries).map(e => [e.foodId, e.source, e.brand])") == [["fdc:9000079", "fdc", "Northfield Oats"]]
+    # word order: "chocolate milk" is the drink, "milk chocolate" the bar
+    page.get_by_label("Search foods").fill("chocolate milk")
+    page.get_by_role("button", name="Chocolate Milk Brightside").first.wait_for(timeout=5000)
+    titles = page.locator("main .list-row .list-title").all_inner_texts()
+    assert titles.index("Chocolate Milk") < titles.index("Milk Chocolate Bar"), titles
+    # barcode: typed with the extra leading zero a scanner adds
+    click(page, "Scan")
+    page.get_by_label("Barcode number").fill("0099999000048")
+    click(page, "Look up")
+    bar = page.get_by_role("dialog", name="Milk Chocolate Bar")
+    bar.wait_for(timeout=5000)
+    assert page.get_by_label("Unit").evaluate("el => el.options[el.selectedIndex].text") == "1 bar (40 g)"
+    click(page, "Add", exact=True)
+    t = today_totals(s)
+    assert t["n"] == 2 and t["kcal"] == 100 + 214, t
 
 
 def check_food_rules_block_logging(s):
@@ -1298,6 +1357,7 @@ CHECKS = [
     (check_under_18_is_locked_out_of_targets, {}),
     (check_setup_rejects_impossible_values, {}),
     (check_log_food_three_ways, {}),
+    (check_brand_foods_search_and_barcode, {}),
     (check_food_rules_block_logging, {}),
     (check_plan_my_day, {}),
     (check_progress_trend_and_weigh_in, {}),

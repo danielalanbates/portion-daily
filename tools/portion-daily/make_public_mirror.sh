@@ -14,7 +14,7 @@ DST="${1:?usage: make_public_mirror.sh <checkout of danielalanbates/portion-dail
 [ -f "$DST/LICENSE.md" ] || { echo "not a checkout of the mirror: $DST" >&2; exit 1; }
 
 # Tests that import the Worker or read the site's own config.
-SKIP_TESTS="describe.test.mjs photo.test.mjs site-config.test.mjs worker-foods.test.mjs worker-social-coach.test.mjs"
+SKIP_TESTS="describe.test.mjs photo.test.mjs quick-estimate.test.mjs site-config.test.mjs worker-foods.test.mjs worker-social-coach.test.mjs"
 
 for part in public docs tests tools; do
   rm -rf "$DST/$part/portion-daily"

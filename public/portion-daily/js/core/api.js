@@ -1,12 +1,15 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Portion Daily — the only module that talks to the network. Packaged-food
-// searches go to Open Food Facts directly (cached on the device a week) and
-// fall back to the app's own Worker; barcode lookups go to the Worker first
-// and fall back to Open Food Facts. Backup, community and cloud-AI calls are made
+// searches ask two sources side by side: the manufacturers' own labels (USDA
+// Branded Foods, a static index on the app's server: data/brands.js) and Open
+// Food Facts directly (falling back to the app's own Worker); results are
+// cached on the device a week. A barcode is looked up in the label index
+// first, then the Worker, then Open Food Facts. Backup, community and cloud-AI calls are made
 // only after the user has switched that feature on (callers check the pref).
 
 import { offQueries, rankPackaged, dedupe, coverage } from '../data/packaged.js';
 import { nameIn, nameFits, cleanFoodLanguage } from '../data/language.js';
+import { BRANDS, createBrandIndex } from '../data/brands.js';
 
 const SAME_ORIGIN_HOSTS = new Set(['batesai.org', 'www.batesai.org']);
 const API = (typeof location !== 'undefined' && SAME_ORIGIN_HOSTS.has(location.hostname))
@@ -63,6 +66,29 @@ async function request(path, { method = 'GET', body = null, timeout = 10000 } = 
 }
 
 // ---- foods ----
+
+// U.S. label data (USDA Branded Foods): small static files under
+// /brands/<version>/. A missing file is an ordinary answer ("no such word");
+// only a network failure throws.
+const labels = createBrandIndex({
+  fetchJson: async (path) => {
+    let res;
+    try {
+      res = await fetch(`${API}/brands/${BRANDS.VERSION}/${path}`, { signal: withTimeout(8000) });
+    } catch (e) {
+      throw new ApiError('offline', 0);
+    }
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError('label index', res.status);
+    return res.json();
+  },
+});
+// Label names are in English, so a search in another language leaves them out.
+const labelSearch = (query) => (LANG === 'en' ? labels.search(query).catch(() => []) : Promise.resolve([]));
+const soon = (promise, ms, otherwise) => {
+  let timer = null;
+  return Promise.race([promise, new Promise((done) => { timer = setTimeout(() => done(otherwise), ms); })]).finally(() => clearTimeout(timer));
+};
 
 const n = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
 
@@ -122,7 +148,7 @@ function tidy(food) {
 // is instant the second time and works with a weak connection. v3 (Dec 14
 // 2026): an entry also keeps the products found without label numbers (b);
 // v2 dropped them, so a repeated search lost its "Add from label" row.
-const PACKAGED_CACHE_KEY = 'pd-packaged-cache-v3';
+const PACKAGED_CACHE_KEY = 'pd-packaged-cache-v4';   // v4 (Dec 15 2026): results include U.S. label data
 const PACKAGED_CACHE_DAYS = 7;
 const PACKAGED_CACHE_MAX = 60;
 
@@ -137,7 +163,7 @@ function cacheRead(key) {
 
 function cacheWrite(key, results, bareOnes = []) {
   try {
-    if (globalThis.localStorage.getItem('pd-packaged-cache-v2')) globalThis.localStorage.removeItem('pd-packaged-cache-v2');
+    for (const old of ['pd-packaged-cache-v2', 'pd-packaged-cache-v3']) if (globalThis.localStorage.getItem(old)) globalThis.localStorage.removeItem(old);
     const all = JSON.parse(globalThis.localStorage.getItem(PACKAGED_CACHE_KEY) || '{}');
     all[key] = { t: Date.now(), r: results.slice(0, 30), b: bareOnes.slice(0, 3) };
     const keys = Object.keys(all).sort((a, b) => all[b].t - all[a].t);
@@ -203,6 +229,8 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
     noLabelSeen.set(qs.words.join(' '), cached.bare);
     return rankPackaged(cached.results, query);
   }
+  // The manufacturers' labels are asked at the same time (first page only).
+  const fromLabels = page === 1 ? labelSearch(query) : Promise.resolve([]);
   // Several short searches asked side by side (see offQueries), so one slow
   // or failing request never hides the others' results.
   const bareOnes = [];
@@ -215,7 +243,9 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
   await Promise.race([settled, new Promise((done) => { timer = setTimeout(done, timeout + 500); })]);
   clearTimeout(timer);
   for (let i = 0; i < answers.length; i += 1) if (answers[i].status === 'pending') answers[i] = { status: 'rejected', reason: new ApiError('timeout', 0) };
-  let list = answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []));
+  // Label products go first, so the label wins when both sources hold a barcode.
+  // The label index is a few static files: it has usually answered by now.
+  let list = [...(await soon(fromLabels, 1500, [])), ...answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []))];
   const seenCodes = new Set();
   noLabelSeen.set(qs.words.join(' '), bareOnes
     .map((b) => ({ ...b, cover: coverage(b, qs.words) }))
@@ -228,6 +258,17 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
       return true;
     })
     .sort((a, b) => b.cover - a.cover).slice(0, 3));
+  // A product Open Food Facts holds without label numbers may have its label
+  // in the U.S. data: found by barcode, it becomes an ordinary result.
+  if (LANG === 'en' && list) {
+    const bareNow = noLabelSeen.get(qs.words.join(' ')) || [];
+    const found = await soon(Promise.all(bareNow.map((b) => (b.code ? labels.lookup(b.code).catch(() => null) : null))), 1500, []);
+    const hits = found.filter(Boolean);
+    if (hits.length) {
+      list = [...list, ...hits];
+      noLabelSeen.set(qs.words.join(' '), bareNow.filter((b, i) => !found[i]));
+    }
+  }
   const failed = answers.some((a) => a.status === 'rejected');
   if (!list.length && failed) {
     list = null;
@@ -261,6 +302,13 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
 export async function lookupBarcode(code) {
   const c = String(code || '').replace(/\D/g, '');
   if (c.length < 6 || c.length > 14) return null;
+  // The manufacturer's own label first (U.S. products): one small static file.
+  try {
+    const label = await labels.lookup(c);
+    if (label) return label;
+  } catch (e) {
+    // fall through to Open Food Facts
+  }
   try {
     const data = await request(`/barcode/${c}`);
     if (data && 'product' in data) return tidy(data.product);
@@ -324,6 +372,11 @@ export function coachCloud(deviceId, payload) {
 /** Cloud split of "what I ate" into { items: [{ food, amount, unit }] } (rule J12). Callers check the items with cleanItems() and fall back to the on-device parser. */
 export function describeCloud(deviceId, text, timeout = 12000) {
   return request('/parse', { method: 'POST', body: { device: deviceId, text }, timeout });
+}
+
+/** Quick add estimate (rule J18): { items: [{ food, amount, unit, kcal, protein, carbs, fat }] }. Callers check it with cleanEstimate() and fall back to the on-device estimate. Needs API 2.5.0. */
+export function estimateCloud(deviceId, text, timeout = 20000) {
+  return request('/estimate', { method: 'POST', body: { device: deviceId, text }, timeout });
 }
 
 /** Cloud reading of a meal photo (rule J13): { items: [{ food, amount, unit }] } or { fallback }. The photo is a small JPEG data URL and is not stored. */

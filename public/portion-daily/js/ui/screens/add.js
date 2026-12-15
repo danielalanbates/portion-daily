@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Portion Daily — Add food. One search box over three sources (your foods,
-// common foods kept on the device, packaged foods from Open Food Facts), with
+// common foods kept on the device, packaged foods from USDA label data and Open Food Facts), with
 // recents, favorites and saved meals one tap away, plus barcode, quick add
 // and create-a-food. Typing never re-renders the screen: only the result list
 // is repainted, so the keyboard and caret stay put.
@@ -87,7 +87,7 @@ function barcodeSheet(ctx, { meal, date }) {
       return;
     }
     if (!food) {
-      status.textContent = 'That product is not in Open Food Facts yet.';
+      status.textContent = 'That product is not in the food databases yet.';
       sheet.close();
       if (!numbersOn(ctx)) { openQuickAdd(ctx, { meal, date }); toast('Product not found. Say what it was instead.'); return; }
       openCreateFood(ctx, { prefill: { code: digits }, onSaved: (f) => openFoodSheet(ctx, f, { meal, date }) });

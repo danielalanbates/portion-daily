@@ -146,6 +146,10 @@ export const COMMON = [
   [/^Alcoholic beverage, wine, table, red$/, 'Red wine'],
   [/^Alcoholic beverage, wine, table, white$/, 'White wine'],
   [/^Beverages, Protein powder whey based$/, 'Whey protein powder'],
+  // eating out (survey foods): the plain word finds the usual restaurant form
+  [/^Pizza, cheese, from restaurant or fast food, medium crust$/, 'Pizza, cheese'],
+  [/^Pizza with pepperoni, from restaurant or fast food, medium crust$/, 'Pizza, pepperoni'],
+  [/^Potato, french fries, fast food$/, 'French fries'],
 ];
 
 /**

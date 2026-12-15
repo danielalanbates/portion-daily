@@ -43,6 +43,13 @@ export function numbersOn(ctx) {
   return numbersShown(ctx.state, ctx.derived ? ctx.derived().safety : null);
 }
 
+/** Where a packaged food's numbers come from, in one quiet line (null for the user's own and common foods). */
+export function sourceNote(food) {
+  const text = food.source === 'fdc' ? 'Numbers from the manufacturer\'s label (USDA Branded Foods). Recipes change: the package in your hand is the final word.'
+    : food.source === 'off' ? 'Numbers from Open Food Facts, entered by volunteers. Check them against the package.' : null;
+  return text ? h('p', { class: 'small muted', 'data-source': food.source, text }) : null;
+}
+
 /** One line of nutrition for a food: "165 kcal · 31 g protein per 100 g". */
 export function foodLine(state, food) {
   const p = food.per100;
@@ -173,7 +180,8 @@ export function openFoodSheet(ctx, food, { meal, date, onDone = null } = {}) {
       h('div', { class: 'grid-2' }, field({ label: 'Amount' }, h('div', { class: 'input-row' }, qtyInput, amountNote)), field({ label: 'Unit' }, portionSelect)),
       field({ label: 'Meal' }, mealSelect(state, mealName, (m) => { mealName = m; paint(); })),
       preview,
-      showMicros ? microLine : null),
+      showMicros ? microLine : null,
+      sourceNote(food)),
     actions: [
       { label: 'Cancel', kind: 'secondary', run: (close) => close() },
       { label: 'Add', kind: 'primary', run: (close) => {
@@ -262,20 +270,105 @@ function openPlainFoodSheet(ctx, food, { meal, date, onDone = null } = {}) {
   return sheet;
 }
 
-/** Log calories (and macros, if known) without choosing a food. */
+/** Log calories (and macros) without choosing a food. Since 2026-12-15 (rule
+ * J18) the sheet estimates them by itself from "What was it?": as soon as the
+ * words are typed (or arrive from a search), the numbers fill in, with a line
+ * per food saying where each came from. A number the person typed is never
+ * overwritten, and Add with empty fields waits for the estimate first.
+ */
 export function openQuickAdd(ctx, { meal, date, onDone = null, name = '' } = {}) {
   if (!numbersOn(ctx)) return openPlainQuickAdd(ctx, { meal, date, onDone, name });
   const state = ctx.state;
   const v = { name: String(name || ''), kcal: '', protein: '', carbs: '', fat: '' };
+  const touched = new Set();
+  const boxes = {};
   let mealName = meal || state.prefs.meals.names[0];
   const problem = h('p', { class: 'field-error', role: 'alert', hidden: true });
   const say = (msg) => { problem.textContent = msg; problem.hidden = false; };
-  const input = (key, placeholder, mode = 'decimal') => h('input', { class: 'input', type: 'text', inputmode: mode, placeholder, value: v[key], onInput: (e) => { v[key] = e.target.value; problem.hidden = true; if (key !== 'name') noNumbers.hidden = true; } });
   const unit = fmt.energyUnit(state);
+  const toUnit = (kcal) => (unit === 'kJ' ? kcal * 4.184 : kcal);
   let sheetRef = null;
-  // Shown when Add is pressed with a name and no numbers.
+  let closed = false;
+  // The estimate: the latest run, the words it was for, and its result.
+  let seq = 0;
+  let timer = null;
+  let pending = null;
+  let est = null;
+  let estFor = '';
+  const status = h('p', { class: 'muted small', 'aria-live': 'polite' });
+  const breakdown = h('div', { class: 'list' });
+  const words = () => v.name.replace(/\s+/g, ' ').trim();
+
+  const input = (key, placeholder, mode = 'decimal') => {
+    const el = h('input', { class: 'input', type: 'text', inputmode: mode, placeholder, value: v[key], onInput: (e) => {
+      v[key] = e.target.value;
+      problem.hidden = true;
+      if (key === 'name') { scheduleEstimate(); return; }
+      noNumbers.hidden = true;
+      if (e.target.value.trim() === '') touched.delete(key); else touched.add(key);
+    } });
+    boxes[key] = el;
+    return el;
+  };
+
+  // Put the estimate in every field the person has not typed in.
+  function fill(r) {
+    const vals = { kcal: Math.round(toUnit(r.kcal)), protein: r.protein, carbs: r.carbs, fat: r.fat };
+    for (const k of Object.keys(vals)) {
+      if (touched.has(k)) continue;
+      v[k] = r.kcal > 0 ? String(vals[k]) : '';
+      if (boxes[k]) boxes[k].value = v[k];
+    }
+  }
+
+  function paintEstimate(r) {
+    if (r.blocked) {
+      status.textContent = '';
+      breakdown.replaceChildren(banner({ tone: 'info', text: r.blocked }));
+      return;
+    }
+    status.textContent = r.parts.length
+      ? `${r.line} Change any number you know.`
+      : (r.line || 'No estimate for that. Type the numbers, or add it by name only.');
+    const fromText = { table: 'food table', packaged: 'packaged food', ai: 'AI estimate', guess: 'closest match' };
+    breakdown.replaceChildren(...r.parts.map((p) => h('div', { class: 'list-row' },
+      h('span', { class: 'list-main' },
+        h('span', { class: 'list-title', text: [p.amount, p.name].filter(Boolean).join(' ') }),
+        h('span', { class: 'list-sub', text: `${fmt.energy(state, p.kcal)} · ${Math.round(p.protein)} g protein · ${fromText[p.from]}${p.food && p.from !== 'ai' ? `: ${p.food}` : ''}` })))));
+  }
+
+  function runEstimate() {
+    clearTimeout(timer);
+    const text = words();
+    if (text.length < 3) { status.textContent = ''; breakdown.replaceChildren(); return Promise.resolve(null); }
+    if (est && estFor === text) return Promise.resolve(est);
+    if (pending && estFor === text) return pending;
+    const mine = ++seq;
+    estFor = text;
+    status.textContent = 'Estimating calories and macros…';
+    pending = import('./quick-estimate.js')
+      .then((m) => m.estimateQuick(ctx, text))
+      .catch(() => null)
+      .then((r) => {
+        if (mine !== seq || closed) return null;
+        pending = null;
+        est = r || { kcal: 0, protein: 0, carbs: 0, fat: 0, parts: [], missing: [], line: '' };
+        if (!est.blocked) fill(est);
+        paintEstimate(est);
+        return est;
+      });
+    return pending;
+  }
+  // Typing: estimate once the words settle for a moment.
+  function scheduleEstimate() {
+    clearTimeout(timer);
+    est = null;
+    timer = setTimeout(runEstimate, 900);
+  }
+
+  // Shown when the estimate found nothing and the fields are empty.
   const byNameOnly = () => {
-    const clean = v.name.replace(/\s+/g, ' ').trim();
+    const clean = words();
     const entry = quickEntry({ id: uid(), name: clean, kcal: 0, meal: mealName, at: hhmm(ctx.now()) });
     entry.size = 'regular';
     entry.byName = true;
@@ -284,24 +377,46 @@ export function openQuickAdd(ctx, { meal, date, onDone = null, name = '' } = {})
     toast(`Added ${clean} to ${mealName.toLowerCase()} with no calories.`, { action: { label: 'Undo', run: () => ctx.update((s) => { const d = writableDay(s, date); d.entries = d.entries.filter((e) => e.id !== entry.id); }) } });
     if (onDone) onDone(entry);
   };
-  const noNumbers = h('div', { class: 'stack', hidden: true, role: 'alert' },
-    h('p', { class: 'field-error', text: 'No calories typed. Look it up to get the label numbers, or keep it by name only (it will count as 0 calories until you edit it).' }),
-    h('div', { class: 'row btn-row' },
-      h('button', { class: 'btn btn-primary grow', type: 'button', onClick: () => estimate() }, icon('search', 18), 'Look it up'),
-      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => byNameOnly() }, 'Add by name only')));
-  // No numbers to hand: the Describe sheet estimates them from the name.
-  const estimate = () => {
-    const words = v.name.replace(/\s+/g, ' ').trim();
-    if (words.length < 2) { say('Type what it was first, then tap Look it up.'); return; }
+  const pickFoods = () => {
+    const text = words();
     if (sheetRef && typeof sheetRef.close === 'function') sheetRef.close();
-    import('./describe-sheet.js').then((m) => m.openDescribe(ctx, { meal: mealName, date, text: words }));
+    import('./describe-sheet.js').then((m) => m.openDescribe(ctx, { meal: mealName, date, text }));
   };
+  const noNumbers = h('div', { class: 'stack', hidden: true, role: 'alert' },
+    h('p', { class: 'field-error', text: 'No estimate for that, and no calories typed. Pick the foods one by one, or keep it by name only (it counts as 0 calories until you edit it).' }),
+    h('div', { class: 'row btn-row' },
+      h('button', { class: 'btn btn-primary grow', type: 'button', onClick: pickFoods }, icon('search', 18), 'Pick foods'),
+      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: byNameOnly }, 'Add by name only')));
+
+  function addNow(close) {
+    const n = (k) => (v[k].trim() === '' ? 0 : num(String(v[k]).replace(/,/g, '')));
+    const vals = { kcal: n('kcal'), protein: n('protein'), carbs: n('carbs'), fat: n('fat') };
+    if (Object.values(vals).some((x) => !(x >= 0) || x > 40000)) { say('Use plain numbers, like 450.'); return; }
+    if (!(vals.kcal > 0) && !(vals.protein + vals.carbs + vals.fat > 0)) {
+      if (!words()) { say('Type what it was, or add calories or protein.'); return; }
+      noNumbers.hidden = false;
+      problem.hidden = true;
+      return;
+    }
+    const kcal = unit === 'kJ' ? vals.kcal / 4.184 : vals.kcal;
+    const entry = quickEntry({ id: uid(), name: words() || 'Quick add', kcal, protein: vals.protein, carbs: vals.carbs, fat: vals.fat, meal: mealName, at: hhmm(ctx.now()) });
+    if (est && est.parts && est.parts.length && touched.size === 0) entry.source = 'estimate';
+    ctx.update((s) => { writableDay(s, date).entries.push(entry); });
+    close();
+    toast(`Added to ${mealName.toLowerCase()}.`, { action: { label: 'Undo', run: () => ctx.update((s) => { const d = writableDay(s, date); d.entries = d.entries.filter((e) => e.id !== entry.id); }) } });
+    if (onDone) onDone(entry);
+  }
+
+  const estimateBtn = h('button', { class: 'btn btn-secondary btn-block', type: 'button', onClick: () => { est = null; if (words().length < 3) { say('Type what it was first.'); return; } runEstimate(); } }, icon('sparkle', 18), 'Estimate');
   sheetRef = openSheet({
     title: 'Quick add',
+    onClose: () => { closed = true; clearTimeout(timer); },
     content: h('div', {},
-      h('p', { class: 'muted', text: 'For a meal out, a label you can read, or a best guess. A rough entry beats a blank day. No numbers to hand? Type what it was and tap Look it up by name.' }),
-      field({ label: 'What was it?' }, input('name', 'Restaurant lunch', 'text')),
-      h('button', { class: 'btn btn-secondary btn-block', type: 'button', onClick: estimate }, icon('search', 18), 'Look it up by name'),
+      h('p', { class: 'muted', text: 'Say what you had and the numbers fill in by themselves. Type any number you know from a label to use it instead.' }),
+      field({ label: 'What was it?' }, input('name', 'Chipotle chicken burrito bowl', 'text')),
+      estimateBtn,
+      status,
+      breakdown,
       h('div', { class: 'grid-2' },
         field({ label: `Calories (${unit})` }, input('kcal', '550')),
         field({ label: 'Protein (g)' }, input('protein', '30')),
@@ -313,25 +428,18 @@ export function openQuickAdd(ctx, { meal, date, onDone = null, name = '' } = {})
     actions: [
       { label: 'Cancel', kind: 'secondary', run: (close) => close() },
       { label: 'Add', kind: 'primary', run: (close) => {
-        const n = (k) => (v[k].trim() === '' ? 0 : num(String(v[k]).replace(/,/g, '')));
-        const vals = { kcal: n('kcal'), protein: n('protein'), carbs: n('carbs'), fat: n('fat') };
-        if (Object.values(vals).some((x) => !(x >= 0) || x > 20000)) { say('Use plain numbers, like 450.'); return; }
-        if (!(vals.kcal > 0) && !(vals.protein + vals.carbs + vals.fat > 0)) {
-          if (!v.name.trim()) { say('Type what it was and tap Look it up, or add calories or protein.'); return; }
-          // A name and no numbers: offer to look it up, or to keep it by name only.
-          noNumbers.hidden = false;
-          problem.hidden = true;
+        const empty = ['kcal', 'protein', 'carbs', 'fat'].every((k) => v[k].trim() === '');
+        // Empty fields and words typed: finish the estimate first, then add with it.
+        if (empty && words().length >= 3 && !(est && estFor === words())) {
+          status.textContent = 'Estimating calories and macros…';
+          runEstimate().then(() => { if (!closed) addNow(close); });
           return;
         }
-        const kcal = unit === 'kJ' ? vals.kcal / 4.184 : vals.kcal;
-        const entry = quickEntry({ id: uid(), name: v.name.trim() || 'Quick add', kcal, protein: vals.protein, carbs: vals.carbs, fat: vals.fat, meal: mealName, at: hhmm(ctx.now()) });
-        ctx.update((s) => { writableDay(s, date).entries.push(entry); });
-        close();
-        toast(`Added to ${mealName.toLowerCase()}.`);
-        if (onDone) onDone(entry);
+        addNow(close);
       } },
     ],
   });
+  if (words().length >= 3) runEstimate();
 }
 
 /**

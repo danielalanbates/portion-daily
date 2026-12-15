@@ -279,7 +279,7 @@ export function checkFood(food, rules, mealName = null, mealRules = null) {
       if (hit) reasons.push({ group: mr.meal ? `${mr.meal} rule` : 'Your rule', term: hit });
     }
   }
-  const packaged = food.source === 'off';
+  const packaged = food.source === 'off' || food.source === 'fdc';   // Open Food Facts, or a USDA label product (data/brands.js)
   const unverified = allergenOn && packaged && !String(food.ingredients || '').trim() && reasons.length === 0;
   return { banned: reasons.length > 0, reasons, unverified };
 }

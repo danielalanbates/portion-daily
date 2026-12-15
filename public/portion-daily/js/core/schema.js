@@ -8,7 +8,7 @@ import { isDayKey } from './dates.js';
 import { cleanFoodLanguage } from '../data/language.js';
 
 export const SCHEMA_VERSION = 2;
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.3.0';
 
 const LB_PER_KG = 2.2046226218;
 const CM_PER_IN = 2.54;

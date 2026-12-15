@@ -44,9 +44,12 @@ change goes live.
 | 2026-12-14 | Search always offers a way to log | A breakfast item could not be found or quick-added. (1) Every search now ends with a card: Quick add "<typed words>" (name prefilled), plus Estimate it (opens Describe with the words and looks them up) and Create food when numbers are on. Before, a fallback only showed when all three sources came back empty and the packaged search had finished. (2) Quick add with numbers on keeps the typed name, shows errors inside the sheet instead of a toast, and has "Estimate it from the name" for when no numbers are to hand. (3) Common-food search drops filler words (with, and, a, slice…), folds spellings (omelette, yoghurt, donut, porridge) and, when strict matching finds fewer than 3, adds loose matches spread across the words, so "bagel with cream cheese" or "avocado toast" find their parts. `data/foods.js` (`queryTokens`, `looseMatch`), `ui/screens/add.js`, `ui/food-sheet.js`, `ui/describe-sheet.js` (`text` option). |
 | 2026-12-14 | Brand searches find the product | A brand search ("Ben & Jerry’s phish food non-dairy") found nothing in Search and Describe logged brown rice and a vanilla shake. Causes: Open Food Facts' search needs every word and reads Lucene syntax ("-dairy" = NOT dairy; brand words are not in the product name), the iPhone's curly apostrophe split "Jerry’s" into "jerry" + "s", and Describe split on "&". Fixes: (1) `data/packaged.js` cleans the query (no symbols, no possessive s, no filler or amounts), asks OFF for all the words and, if that finds under 10, also for any of them (`a OR b`), then ranks by how many typed words the name + brand cover. Search goes to OFF directly first (the Worker's `/search` times out from Cloudflare), Worker as fallback, results cached on the device for 7 days (`core/api.js`). (2) The Add screen shows Packaged foods above Common foods when a product covers more of the words. (3) Describe keeps "X & Y's" and "M&M" together, marks a match "sure" only when every word is in the food (`sureMatch`), looks unsure items up in packaged foods (`improveWithPackaged`, needs 60% cover), and otherwise offers "Log as typed" instead of a wrong food; packaged picks also offer "Not it? Log as typed". (4) Quick add with numbers on and a name but no numbers now offers "Look it up" or "Add by name only" instead of an error. Tests: `packaged-search.test.mjs`. Worker search could use the same query cleaning at its next deploy. |
 | 2026-12-14 | Food in your language; "Ben and Jerry's non dairy phish food" | (A) Food search now only returns results in the user's language. `data/language.js`: `prefs.foodLanguage` (null = the device's language, else en, es, fr, de, it, pt, nl), asked in setup (food step) and More → How you track → Food search (`ui/food-language.js`). Open Food Facts searches send `langs=<lc>` and fetch `lang,lc,product_name_<lc>`; a product counts only with a name in that language (`nameIn`), and the name is also read, because OFF files many products under the wrong language ("Ben et Jerry" and "Ben en Jerry's chocola" were marked English): a name with another language's marker word and none of its own is dropped (`nameFits`, word lists kept clear of words English food names share, like "de", "con", "latte"). Own foods always show; the common-foods list is English; a scanned barcode always shows, in the language's name when there is one. Worker `/search?lang=` does the same from API 2.4.0 (shares `data/language.js`; needs `wrangler deploy`); until then the app filters the Worker's names with `nameFits`. (B) His exact phrase still failed on his phone. Causes: (1) Describe split on "and", so "Ben and Jerry's …" became "ben" and "jerry's non dairy phish food"; now "X and Y's" and "ben and jerrys" stay one food (`engine/describe.js`). (2) The search list's tail query was "non dairy" (two common words), and the any-word search ranked hundreds of "Ben & Jerry's" products above the seven named "Phish Food"; `offQueries` now also asks for each uncommon word alone ("phish" finds all seven) and drops the common-word tail. (3) "jerrys" and "nondairy" matched nothing in OFF: `words()` drops a possessive s typed without the apostrophe (…ys, plus a list like mcdonalds, kelloggs) and splits joined words (nondairy, glutenfree…). (4) A repeated search came from the device cache without its "Found, but without label numbers" row: the cache (now `pd-packaged-cache-v3`) keeps those products too. (5) Describe now prefers the exact product found without label numbers over a near miss with numbers (the non-dairy pint is not the dairy one) and offers "Add from label". The non-dairy Phish Food pint has no label numbers in Open Food Facts, so it is added from the label once; USDA FoodData Central branded foods would fill such gaps but need an api.data.gov key (the owner's to get) stored as a Worker secret. Tests: `language.test.mjs`, `packaged-search.test.mjs`. |
+| 2026-12-15 | Quick add estimates calories and macros by itself | The owner: Quick add "didn't try to create a AI generated set of macros as well as estimated calories … do as much work as possible to its best effort, even if it means taking a few seconds". Quick add (numbers on) now estimates as soon as "What was it?" has words (from a search, Describe's "Log as typed", or typing; 0.9 s after typing stops), fills Calories, Protein, Carbs and Fat, and lists each food with its source; typed numbers are never overwritten; Add with empty fields waits for the estimate; "Estimate" reruns it; nothing found offers "Pick foods" (Describe) or "Add by name only". Order per food: sure food-table match or packaged product → AI estimate → closest table match → none (rule J18 in SCIENCE.md). New: `engine/estimate.js` (pure checks, shared with the Worker), `ui/quick-estimate.js`, `api.estimateCloud`, Worker `POST /estimate` (API 2.5.0; first try with thinking on, then without, then the fallback model; safety gate first; daily caps `ESTIMATE_DEVICE_DAILY` 80, `ESTIMATE_DAILY_CAP` 4000; optional `ESTIMATE_MODEL`). Until the Worker is deployed (live is 2.1.0), the estimate runs on the device only (food table + packaged foods), so restaurant dishes the table lacks get a closest match or nothing. Deploy from the repo folder: `cd <website repo>/workers/portion-daily && npx wrangler deploy`. Entries logged straight from an untouched estimate have `source: 'estimate'`. Tests: `quick-estimate.test.mjs`. |
 | 2026-12-14 | No measuring when numbers are off | Quick add, search, recent, saved foods, barcode, Describe, Photo and meal ideas all log by name with Small, Regular or Large while numbers are off (eating-safety mode, under 18, health check unanswered, or the habits and hand-portion levels). One switch, `fmt.numbersShown`, now drives Today, Add, the food sheet, Describe, the planner, the weekly review, Progress and More → Saved foods (rule J15). Create food and recipes appear only while numbers are on. Fixes the report that Quick add still asked for amounts after the health check. Tests in `tests/portion-daily/no-numbers.test.mjs`. |
 | 2026-12-14 | Specific meal ideas, no repeats | Plate ideas now name exact foods with cup, ounce, tablespoon or slice amounts, in 14 breakfasts, 19 lunches and dinners and 12 snacks (`engine/plates.js`, rule J14). Each food has swaps for common food rules, so a gluten-free or vegan diary still gets a breakfast. `dayPlates` picks the whole day together: nothing repeats within a day, the set changes every day, and Another idea changes only its own meal (`ui/plate-idea.js`). A meal with no idea that fits says why and links to Food rules. Fixes the report of the same pasta at lunch and dinner and an empty breakfast. |
 | 2026-12-14 | v2.1.0: holidays, the shape of the week, a wider coach, the diary's own tools | (1) **Holiday at maintenance** (B7): More → Goal → "Holiday or time away" takes two dates (up to 28 days); the plan holds at maintenance, resumes the interrupted phase the day after, and checks in 14 days later. (2) **Shape of your week** (I1, G5): Even days, Higher days (1 to 3 days, up to 15% of the week moved, weekly average unchanged) or Refeed days (2 days at maintenance, trained users in a loss phase); every day stays above the floor and inside the daily deficit limits; Today shows the day's own figure and a tag; setup asks it too (`engine/week.js`). (3) **Coach**: 58 intents (was 49), 99.5% held-out; it now answers holidays and occasions, good news, illness, snacking, "what did I eat yesterday", other people's comments, "am I eating enough", how-to questions, higher days, exercise calories, keto and fasting (explained, never recommended), variety and a change of goal. (4) **Diary**: Nutrition report on Progress (7 or 30 days, J16), a note on each day (J17), one-tap copy of the day before. (5) The browser check was brought back in line with the app (29 checks) and an under-18 lock explains itself on Today again. 383 unit tests. No Worker change. |
+| 2026-12-15 | v2.2.0: the full food table | The on-device table went from 7,493 to 12,887 foods and is now built from USDA's bulk downloads (`build_foods.mjs --bulk`, no key needed): every SR Legacy and Foundation food with all its nutrients, plus the 5,263 survey foods (FNDDS) — dishes as people eat them, including fast food, restaurant food and named chain items ("Big Mac (McDonald's)", "Pizza, cheese", "Pad Thai", "Coffee, Latte"). 12,181 foods now carry USDA's own household portions ("1 piece", "1 small", "1 cup"); fiber is known for 3,424 more of the old foods. Brand names read normally ("McDonald's", "Pizza Hut"). The same build writes the vitamin and mineral table (12,825 foods), which turns on the Micronutrients level (rules V1–V5) |
+| 2026-12-15 | v2.3.0: brand-name foods from the label | 409,551 packaged products sold in the United States, from USDA's Branded Foods (the label as the manufacturer filed it, public domain), searchable by words and found by barcode. Asked side by side with Open Food Facts; the label wins when both hold a product; results follow the typed word order ("chocolate milk" is the drink, "milk chocolate" the bar). Served as static index files from Cloudflare's edge: no database, no server time, nothing stored about the search. The food sheet now says where a packaged food's numbers come from |
 
 ## Where it stood (2026-12-05)
 
@@ -80,22 +83,42 @@ change goes live.
 | The fixed safety texts have not been read by a clinician | Shipped as written; `js/coach/gate.js` and `js/engine/safety.js` hold all of them |
 | Legal review: age, health data, the wording of health claims, stakes | Not done. Stakes are not built |
 | Real-money stakes held by the app | Not built, and not planned: pledges are kept by the user, the app only tallies. Holding users' money would need legal and payment work |
-| How to get the branded and survey foods | See "Food table: how it is built now"; a free api.data.gov key would let the build script fetch them |
+| Current menus of restaurant chains | Not available under an open license (see "Food table: how it is built now"). A paid data license (for example Nutritionix) would be the owner's call; nothing is built for it |
 
 ## Food table: how it is built now
 
-- `node tools/portion-daily/build_foods.mjs --sources` builds
-  `foods-generic.json` from two committed files in `tools/portion-daily/sources/`:
-  `fdc-sr-legacy-foundation-flat.json` (7,928 foods, energy and macronutrients,
-  moved here from v0.1's `foods-usda.json`) and `fdc-extra-nutrients.json`
-  (fiber, sugar, saturated fat, sodium, alcohol for 3,783 foods, kept from the
-  2026-12-04 API pages). No network needed.
-- Then run `node tools/portion-daily/build_precache.mjs` so the service worker
-  caches the new table.
-- To fill the missing fiber and sodium values, the full SR Legacy download from
-  fdc.nal.usda.gov (public domain) is the cleanest source. It was not reachable
-  from the build machine on 2026-12-12; the old page mode
-  (`build_foods.mjs <folder of list-*.json pages>`) still works.
+- `tools/portion-daily/fetch_usda.sh <folder>` downloads USDA's bulk files
+  (public domain, no key): SR Legacy, Foundation Foods and the survey foods
+  (FNDDS). Keep the folder outside the repository: 290 MB unzipped.
+- `node tools/portion-daily/build_foods.mjs --bulk <folder>` builds
+  `foods-generic.json` (12,887 foods) and, in the same run, the vitamin table
+  `foods-micros.json` with `micros-meta.js`. It streams the files
+  (`tools/portion-daily/usda_bulk.mjs`), so it runs in a few seconds on a
+  small laptop.
+- Then `node tools/portion-daily/build_rule_words.mjs` and
+  `node tools/portion-daily/build_precache.mjs`.
+- What the build adds to USDA's data, and nothing else: plain names and a
+  "common" rank for everyday foods (`food-curation.mjs`), a few everyday
+  portions ahead of USDA's own, tidy capitals in brand names, and the survey
+  jargon ("NFS", "NS as to …") taken out of names. Nutrient values are never
+  edited.
+- One name, one food. Where a name repeats, SR Legacy (analysed) wins over
+  Foundation, and both over a survey food (calculated from a recipe); a
+  curated everyday food always stays.
+- Left out: baby food, infant formula, human milk, protein and nutrition
+  powders from the survey set; any food with macronutrients over 101 g or
+  energy over 905 kcal per 100 g.
+- The older modes (`--sources`, a folder of API pages) still exist for a
+  machine with no network. They make a smaller table, so they refuse to
+  replace a `--bulk` table unless `--force` is given.
+- Brand-name foods are a separate build: see "Brand-name foods" in
+  `ARCHITECTURE.md` (`build_branded.mjs`, `deploy_worker.sh`).
+- Restaurant chains: USDA's sets hold about 300 named chain items, most
+  analysed around 2010 to 2015. No open-license source of current chain menus
+  was found: MenuStat (New York City's database) was offline on 2026-12-14,
+  and chains' own nutrition pages are their copyright. The survey foods
+  ("Cheeseburger, from fast food, 1 medium patty") are the dependable way to
+  log a restaurant meal; packaged brand items come from the branded sources.
 
 ## On a branch, not merged
 
@@ -130,7 +153,7 @@ checkout except `wrangler deploy` for the Worker.
    - Shape of the week: a per-weekday amount (today: one amount for all
      higher days).
 
-1. Build the vitamin data (`extract_micros.mjs`, needs the USDA CSV download) to turn on the Micronutrients level. Per-weekday meal times and a longest-gap rule.
+1. Per-weekday meal times and a longest-gap rule. (The vitamin data is built: v2.2.0.)
 2. Community: invitations by link, a weekly digest. Leaderboards are allowed
    by the evidence only on process counts and only opt-in; none are built.
 3. Region-specific help resources; languages other than English (the coach
@@ -148,6 +171,8 @@ checkout except `wrangler deploy` for the Worker.
 | Fasting or eating-window plans | Requested often | S13: the engine never generates a fasting day or a window under 8 hours. The coach explains the evidence and leaves meal times to the user |
 | Public leaderboards, weight shared with partners | Stronger social pull | K rules allow process counts only, opt-in; partners see that someone logged, never what or how much |
 | Real money movement for pledges | A harder commitment | Legal and safety cost; `engine/money.js` keeps a tally and never moves money |
+| Brand foods in a database (D1 full-text search) instead of static index files | Fuzzier matching, one request per search | A bulk import passes D1's free limit of 100,000 rows written a day, which blocks every D1 query, account sync included, and each search would spend Worker CPU. Worth revisiting only on a paid Workers plan |
+| A paid nutrition data license (current restaurant-chain menus) | Chain menus as they are today | Costs money and binds the app to a vendor's terms; the owner's call |
 | A native app | Health-app data, background alarms | The PWA installs from the browser and needs no store review; revisit if watch data becomes a must |
 
 ## Known limits

@@ -294,6 +294,20 @@ the user's text
 ## UI
 
 - Five destinations: **Today**, **Progress**, **+** (add), **Coach**, **More**.
+- **The page never scrolls; `<main>` does** (since v2.4.1). `html` and `body`
+  are the height of the screen with `overflow: hidden`; `.app` is a column of
+  three rows: the title bar, `<main>` (`overflow-y: auto`) and the bottom
+  menu. The menu is a plain row, never `position: fixed`: a fixed bar over a
+  scrolling page drifts on phones. Anything that scrolls must use
+  `document.getElementById('main').scrollTop`, never `window.scrollTo`
+  (`units-shell.test.mjs` fails otherwise; the browser check
+  `bottom_menu_stays_put` wheels the content and measures the bar). Sticky
+  parts inside a screen (the coach's input) stick to `<main>`.
+- **Adding food ends on the meal** (v2.4.1): flows opened from the Add screen
+  call `backToMeal`, which names the meal for `today.js` (`showMealOnReturn`)
+  and navigates to the day; Today scrolls that card into view once and
+  outlines it briefly (`.card.is-fresh`). Pass `onDone` through any new way of
+  adding.
 - The Today screen changes with `prefs.trackingMode`: habits → a checklist;
   portions → four hand-portion counters; calories → one ring and protein;
   macros/advanced → ring plus bars. Nothing else is shown until asked for.
@@ -340,6 +354,10 @@ rate-limited per device and per IP.
 | `POST /social/profile`, `POST /social/status`, `POST /social/buddy`, `GET /social/feed`, `POST /social/cheer`, `POST /social/circle`, `DELETE /social` | accountless community |
 | `POST /coach` | cloud voice rephrase (on by default, user can turn off) (Workers AI), daily caps per device and overall |
 | `POST /parse` | "Describe what you ate": splits text into `{ items: [{ food, amount, unit }] }` with Workers AI (only when the cloud helper is on). Same safety gate as `/coach`; output passed through `engine/describe.js` `cleanItems()`; never returns nutrients; caps `PARSE_DEVICE_DAILY` (60) and `PARSE_DAILY_CAP` (3000) |
+| `GET /foods/checked?q=`, `GET /foods/checked/:code` | Verified foods (rules Q1–Q8): foods that passed the review, by words (each typed word must start a word of the name or brand) or by barcode → `{ results: [Food] }`, `{ food: Food \| null }`. A Food here has `source: 'checked'` and `check: { method, on }` |
+| `POST /foods/submit` | A person offers a packaged food to everyone: `{ device, food, photo? }`. Checked by `engine/verify.js`, compared with the USDA label for the barcode (read from the `ASSETS` binding), with the label photo (a vision model copies the numbers; the photo is not stored) and with Open Food Facts → `{ state: 'approved' \| 'pending' \| 'rejected', reason, food }`. Nothing is shown to anyone else until it is approved |
+| `GET /foods/mine?device=` | What became of this device's submissions |
+| `GET/POST /foods/review`, `DELETE /foods/checked/:code` | Reviewer only (`Authorization: Bearer <REVIEW_TOKEN>`, a Worker secret; 503 when the secret is not set): the waiting list with its evidence, approve or refuse, add a checked product, list every verified food (`?state=verified`), withdraw one. Use `tools/portion-daily/review_foods.mjs` |
 | `POST /photo` | "Snap a photo": `{ device, image }` (a JPEG, PNG or WebP data URL up to 700,000 characters; the app sends a 768 px JPEG). A vision model (`PHOTO_MODEL`, default Gemma 4) names the foods; output passed through `cleanItems()`; never returns nutrients; the image is not stored; caps `PHOTO_DEVICE_DAILY` (20) and `PHOTO_DAILY_CAP` (1000). Code: `src/photo.js` |
 
 Account sync is not in this Worker: it lives at `/api/portiondaily/*` as a
@@ -352,9 +370,9 @@ Paths are under `/api/portion`. Food results also carry the v1 field names
 ## Tests and checks
 
 ```bash
-node --test tests/portion-daily/*.test.mjs   # 415 tests: engine, keeper, coach (gate, model, brain, chat), schema, worker, site files
+node --test tests/portion-daily/*.test.mjs   # 458 tests: engine, keeper, coach (gate, model, brain, chat), schema, worker, verified foods, site files
 node tools/portion-daily/serve.mjs 8788      # static server that behaves like Pages for /portion-daily/
-python3 tests/portion-daily/browser_check.py http://127.0.0.1:8788/portion-daily/   # 31 checks in the installed Chrome, headless (--only <name>, --verbose, --timeout <s>, --live)
+python3 tests/portion-daily/browser_check.py http://127.0.0.1:8788/portion-daily/   # 33 checks in the installed Chrome, headless (--only <name>, --verbose, --timeout <s>, --live)
 node tools/portion-daily/train_nlu.mjs --dim 2048   # retrain the coach's intent model after editing the corpus
 node tools/portion-daily/build_precache.mjs  # after ANY change under public/portion-daily/: stamps sw.js (a test fails if stale)
 ```
@@ -376,7 +394,10 @@ deciding which side is wrong.
 ## Release
 
 1. Branch `claude/*` or `muse/*` → pull request → Cloudflare preview build.
-2. Worker changes: `tools/portion-daily/deploy_worker.sh` (Mac). It deploys
+2. Worker changes: when `workers/portion-daily/migrations/` has a new file,
+   apply it first (`cd workers/portion-daily && npx wrangler d1 migrations apply portion-daily --remote`;
+   the Worker's new routes fail without their tables). Then
+   `tools/portion-daily/deploy_worker.sh` (Mac). It deploys
    the Worker **and** the brand-food index, refuses when the index folder is
    missing or incomplete, then checks the live site. Never run a bare
    `wrangler deploy` from a fresh checkout: it would publish a Worker without
@@ -393,6 +414,72 @@ deciding which side is wrong.
    run the unit tests there, open a pull request, merge, and
    `gh release create vX.Y.Z` on the mirror. The script copies the app, docs,
    tests and tools and leaves out everything that needs the Worker.
+
+### Verified foods (Dec 15 2026, v2.5.0)
+
+The owner: "Every food item needs a verified checkmark that is checked for
+accuracy. If the information for a food comes from the USDA it is probably
+accurate and can get the checkmark without examination. Anything that is user
+submitted has to be verified before adding it to the database." The rules are
+SCIENCE.md Q1–Q8; read them before changing anything here.
+
+- **One rule file:** `js/engine/verify.js` (pure). `checkmark(food)` says
+  whether a food carries the mark and the line the food sheet shows;
+  `checkNumbers` is the arithmetic; `sameLabel` compares two readings of a
+  label; `verdict` decides; `reviewProblems` says what a reviewer's decision
+  still lacks. The app, the Worker and the reviewer's tool import this file.
+- **Sources and the mark:** `usda` (on-device table) and `fdc` (USDA label
+  index) carry it from the start. `checked` is a food that passed the review;
+  it carries `check: { method, on }`. `off`, `custom`, `recipe`, `estimate`
+  and quick adds never carry it.
+- **Drawing it:** `js/ui/verified.js`. `nameWithMark(food)` in search rows and
+  diary rows, `verifiedNote(ctx, food)` in both food sheets (it keeps
+  `data-source` and adds `data-verified`), `openShareFood` for "Offer it to
+  everyone" (a person's own packaged food) and "Check it against your package"
+  (an Open Food Facts entry). The mark is a picture; rows say "Verified" for a
+  screen reader at their end.
+- **Server:** `workers/portion-daily/src/checked.js`, tables in migration
+  `0003_checked_foods.sql`: `food_submissions` (waiting and decided
+  submissions; `who` is a hash of the device code) and `foods_checked` (the
+  verified snapshots, one per barcode, with origin `community` or `off`,
+  method, reviewer, note and date). Search and barcode lookups read only
+  `foods_checked`.
+- **Order in the app** (`core/api.js`): search = USDA labels, then verified
+  foods, then Open Food Facts, with the same barcode shown once (the earlier
+  source wins); barcode = USDA label, then verified, then Open Food Facts.
+- **Reviewing** (a person or an AI agent; this is the "checked by you" part):
+
+  ```bash
+  node tools/portion-daily/review_foods.mjs list                 # what is waiting, with the evidence found
+  node tools/portion-daily/review_foods.mjs off <barcode> --photo <folder>   # an Open Food Facts product: numbers, checks, its label photo saved to read
+  node tools/portion-daily/review_foods.mjs approve <id> --method label-photo --note "what was compared"
+  node tools/portion-daily/review_foods.mjs add <barcode> --method off-label-photo --note "…" [--per100 '<json>']
+  node tools/portion-daily/review_foods.mjs reject <id> --note "why, for the submitter"
+  node tools/portion-daily/review_foods.mjs withdraw <barcode>
+  ```
+
+  Open the label photo and read every row before approving: calories, fat,
+  saturated fat, carbohydrate, sugars, fiber, protein and sodium (or salt ÷ 2.5),
+  on the per-100 g column or converted from the serving. Where the label and
+  the record differ, give the label's numbers with `--per100`. A product with
+  no readable label photo cannot be verified from Open Food Facts alone.
+- **The reviewer token** is the Worker secret `REVIEW_TOKEN`. The tool reads
+  it from `PORTION_REVIEW_TOKEN`, or from the file named by
+  `PORTION_REVIEW_TOKEN_FILE` (default `../.secrets/portion-review-token`
+  beside the repository, outside git). To make a new one from any machine
+  with Cloudflare access: `openssl rand -hex 32 > <file> && chmod 600 <file>`,
+  then `cd workers/portion-daily && npx wrangler secret put REVIEW_TOKEN < <file>`.
+  The old token stops working at once. Never commit it.
+- **Open dataset (staged, not published):**
+  `tools/portion-daily/export_open_foods.mjs <folder>` writes the verified
+  foods as two files, because two licences apply: label facts sent by users
+  (free to publish under a permissive licence) and records that began at Open
+  Food Facts (Open Database License, cannot be relicensed). Publishing is the
+  owner's decision; see ROADMAP.md.
+- **Tests:** `verify.test.mjs` (the rules), `worker-checked.test.mjs` (the
+  routes against a real SQL database in memory, `node:sqlite`, with the
+  Worker's own migration files), `verified-app.test.mjs` (saved foods, search
+  order, what leaves the device), browser check `verified_mark`.
 
 ### Body check-ins by choice (Dec 15 2026, v2.4.0)
 

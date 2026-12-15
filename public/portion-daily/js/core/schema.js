@@ -8,7 +8,7 @@ import { isDayKey } from './dates.js';
 import { cleanFoodLanguage } from '../data/language.js';
 
 export const SCHEMA_VERSION = 2;
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 const LB_PER_KG = 2.2046226218;
 const CM_PER_IN = 2.54;
@@ -159,13 +159,16 @@ function cleanPer100(p) {
 
 function cleanFood(f, fallbackSource = 'custom') {
   if (!isObj(f) || !f.name) return null;
-  const rawId = String(f.id || '');
-  const id = /^(usda|off|custom|recipe):/.test(rawId) ? rawId : `custom:${rawId || uid()}`;
+  // "fdc:" is a USDA label product (data/brands.js). Until v2.5.0 it was not
+  // known here, so a starred label food came back as "custom:fdc:…" after a
+  // reload and dropped out of Favorites: put those ids back.
+  const rawId = String(f.id || '').replace(/^custom:(fdc:\d+)$/, '$1');
+  const id = /^(usda|off|fdc|custom|recipe):/.test(rawId) ? rawId : `custom:${rawId || uid()}`;
   return {
     id,
     name: String(f.name).slice(0, 120),
     brand: String(f.brand || '').slice(0, 60),
-    source: String(f.source || fallbackSource),
+    source: honestSource(String(f.source || fallbackSource), id, f),
     per100: cleanPer100(f.per100),
     portions: Array.isArray(f.portions)
       ? f.portions.filter((x) => isObj(x) && x.label && pos(x.grams)).map((x) => ({ label: String(x.label).slice(0, 40), grams: Number(x.grams) }))
@@ -175,7 +178,24 @@ function cleanFood(f, fallbackSource = 'custom') {
     categories: String(f.categories || '').slice(0, 600),
     yieldFactor: pos(f.yieldFactor),
     costPer100: pos(f.costPer100),
+    // A food that passed the review keeps what it was checked against (rule Q6); a food offered to everyone keeps where that stands.
+    ...(f.source === 'checked' && isObj(f.check) ? { check: { method: String(f.check.method || '').slice(0, 30), on: String(f.check.on || '').slice(0, 10) } } : {}),
+    ...(isObj(f.shared) && ['pending', 'approved', 'rejected'].includes(f.shared.state) ? { shared: { state: f.shared.state, reason: String(f.shared.reason || '').slice(0, 400), on: String(f.shared.on || '').slice(0, 10) } } : {}),
   };
+}
+
+/**
+ * A food's source decides its verified mark (engine/verify.js, rule Q1), so
+ * a saved food keeps a verified source only when its id bears it out: USDA
+ * data has a "usda:" id, a USDA label an "fdc:" id, and a reviewed product a
+ * barcode id with what it was checked against. Anything else is the
+ * person's own.
+ */
+function honestSource(source, id, f) {
+  if (source === 'usda' && !id.startsWith('usda:')) return 'custom';
+  if (source === 'fdc' && !id.startsWith('fdc:')) return 'custom';
+  if (source === 'checked' && !(id.startsWith('off:') && isObj(f.check))) return 'custom';
+  return source;
 }
 
 function cleanEntry(e, mealNames) {

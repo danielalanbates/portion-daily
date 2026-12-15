@@ -24,6 +24,38 @@ export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9, alcohol: 7 };
 const fin = (v) => (Number.isFinite(v) ? v : 0);
 const r1 = (v) => Math.round(v * 10) / 10;
 
+// ---- counted foods (rule J21) ----
+
+// A portion that is a measure, not a thing you count.
+const MEASURE_WORD = /\b(oz|ounces?|cups?|tbsp|tablespoons?|tsp|teaspoons?|fl|ml|l|g|grams?|kg|lb|inch|inches|serving|servings)\b/i;
+// Sizes that are not the ordinary one.
+const ODD_SIZE = /\b(mini|miniature|bite|extra|jumbo|large|small|thin|thick|footlong|cocktail|king|snack|fun)\b/i;
+
+/** Is this portion label a counted thing ("1 large egg", "1 nugget", "1 piece")? */
+export function countedPortion(label) {
+  const text = String(label || '');
+  return /^\s*1\s+\S/.test(text) && !MEASURE_WORD.test(text.replace(/\([^)]*\)/g, ' '));
+}
+
+/**
+ * Which of a food's portions the amount box should start on. Foods that come
+ * in units are logged by the count: when the first portion is the survey's
+ * abstract "1 serving" and the food also has a counted portion ("1 nugget",
+ * "1 piece", "1 medium"), the counted one leads, the ordinary size first
+ * ("1 medium" or "1 regular" before "1 miniature" or "1 large"). Any other
+ * first portion is left alone: "1 cup" of rice and "1 large egg" are already
+ * what a person means. Returns an index into `portions` (0 when empty).
+ * @science J21
+ */
+export function defaultPortionIndex(portions) {
+  const list = Array.isArray(portions) ? portions : [];
+  if (!list.length || !/^\s*1\s+serving\b/i.test(String(list[0].label || ''))) return 0;
+  const counted = list.map((p, i) => ({ i, label: String(p.label || '') })).filter((p) => p.i > 0 && countedPortion(p.label));
+  if (!counted.length) return 0;
+  const usual = counted.find((p) => /\b(medium|regular)\b/i.test(p.label)) || counted.find((p) => !ODD_SIZE.test(p.label)) || counted[0];
+  return usual.i;
+}
+
 export function zeroTotals() {
   const t = {};
   for (const k of KEYS) t[k] = 0;

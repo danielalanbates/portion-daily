@@ -198,6 +198,14 @@ test('life around the plan: occasions, good news, illness, the diary read back',
   }
   assert.match(say('how_to', 'how do i take a photo of my lunch').reply, /Food photos only/);
   assert.match(say('how_to', 'where do i enter my weight').reply, /weight card/);
+  // the verified mark, and offering a food to everyone (rules Q1–Q8)
+  for (const q of ['what does the check mark mean', 'is this food verified', 'are the food numbers accurate', 'how do i get my food verified', 'can i share a food i made with everyone', 'why does this food have no tick']) {
+    r = say('how_to', q);
+    assert.ok(/its numbers are verified/.test(r.reply) && /Offer it to everyone/.test(r.reply) && /nobody else sees the food until it passes/.test(r.reply), `${q}: ${r.reply}`);
+    assert.deepEqual([r.out.actions[0].to, r.out.parts[0].rules], ['/add', ['Q1', 'Q8']], q);
+  }
+  // ...without taking over the neighbours
+  assert.match(say('how_to', 'how do i fix a wrong entry').reply, /Tap the entry/i);
   // body check-ins: how to start, then the person's own figures, always as a range and never as a target
   r = say('body_checkin', 'what is my body fat');
   assert.equal(r.key, 'bodyCheckin');

@@ -11,7 +11,7 @@ import { defaultDay, uid } from '../../core/schema.js';
 import { sumDay, byMeal, entryTotals, remaining } from '../../engine/nutrition.js';
 import { onTarget, proteinMet, isLoggedDay } from '../../engine/insights.js';
 import { habitById, ifThen, doneOn, progress as habitProgress, handPortionTargets, HAND_PORTIONS } from '../../engine/habits.js';
-import { flOzToMl } from '../../engine/units.js';
+import { flOzToMl, round } from '../../engine/units.js';
 import * as fmt from '../fmt.js';
 import { restartSetup } from './welcome.js';
 import { planCard, plannedMeal, currentPlan, warmPlanner, mealPick, suggestAvailable, homeOrder } from '../plan.js';
@@ -21,6 +21,7 @@ import { sumMicros, microRows, referenceFor, microAmount } from '../../engine/mi
 import { plateIdea } from '../plate-idea.js';
 import { ACTIVITY_INPUTS } from '../options.js';
 import { activeKcalAverage } from '../../engine/balance.js';
+import { nameWithMark, isVerified } from '../verified.js';
 
 const PLAN_AHEAD_DAYS = 7;
 
@@ -266,22 +267,42 @@ function segmentedSizes(value, onChange) {
 function editEntry(ctx, date, entry) {
   if (!fmt.numbersShown(ctx.state, ctx.derived().safety)) { editEntryPlain(ctx, date, entry); return; }
   const state = ctx.state;
-  let gramsText = String(entry.grams);
+  // An entry logged by the count ("2 × large egg") is edited by the count, and
+  // the unit box can switch to weight (rule J21). Anything else is in g or ml.
+  const mass = entry.liquid ? 'ml' : 'g';
+  const perUnit = !entry.quick && entry.portionLabel && entry.qty > 0 && entry.grams > 0 && !/\d\s*(g|kg|mg|ml|l)\b/i.test(String(entry.portionLabel)) ? entry.grams / entry.qty : null;
+  const unitName = perUnit ? String(entry.portionLabel).replace(/^1\s+/, '') : null;
+  let byUnit = !!perUnit;
+  let amountText = byUnit ? String(round(entry.qty, 2)) : String(entry.grams);
   let meal = entry.meal;
+  const gramsNow = () => {
+    const n = Number(amountText);
+    if (!(n > 0)) return 0;
+    return byUnit ? Math.round(n * perUnit * 10) / 10 : n;
+  };
   const preview = h('p', { class: 'muted' });
   const show = () => {
-    const g = Number(gramsText);
-    const a = entryTotals({ ...entry, grams: g > 0 ? g : 0 });
-    preview.textContent = `${fmt.energy(state, Math.round(a.kcal))} · ${fmt.grams(a.protein)} protein · ${fmt.grams(a.carbs)} carbs · ${fmt.grams(a.fat)} fat`;
+    const g = gramsNow();
+    const a = entryTotals({ ...entry, grams: g });
+    preview.textContent = `${byUnit && g > 0 ? `${round(g, 1)} ${mass} · ` : ''}${fmt.energy(state, Math.round(a.kcal))} · ${fmt.grams(a.protein)} protein · ${fmt.grams(a.carbs)} carbs · ${fmt.grams(a.fat)} fat`;
   };
   show();
   const mealSelect = h('select', { class: 'select', onChange: (e) => { meal = e.target.value; } },
     [...new Set([...state.prefs.meals.names, entry.meal])].map((m) => h('option', { value: m, selected: m === meal }, m)));
+  const amountInput = h('input', { class: 'input', type: 'text', inputmode: 'decimal', value: amountText, onInput: (e) => { amountText = e.target.value.replace(',', '.'); show(); } });
+  const unitSelect = perUnit ? h('select', { class: 'select', 'aria-label': 'Unit', onChange: (e) => {
+    const g = gramsNow();
+    byUnit = e.target.value === 'unit';
+    if (g > 0) amountText = String(byUnit ? round(g / perUnit, 2) : round(g, 1));
+    amountInput.value = amountText;
+    show();
+  } }, h('option', { value: 'unit', selected: true }, unitName), h('option', { value: 'mass' }, mass)) : null;
   openSheet({
     title: entry.name,
     content: h('div', {},
-      entry.quick ? null : field({ label: 'Amount (g)', hint: entry.portionLabel ? `Logged as ${fmt.amount(entry)}` : '' },
-        h('input', { class: 'input', type: 'text', inputmode: 'decimal', value: gramsText, onInput: (e) => { gramsText = e.target.value.replace(',', '.'); show(); } })),
+      entry.quick ? null : perUnit
+        ? h('div', { class: 'grid-2' }, field({ label: 'Amount' }, amountInput), field({ label: 'Unit' }, unitSelect))
+        : field({ label: `Amount (${mass})`, hint: entry.portionLabel ? `Logged as ${fmt.amount(entry)}` : '' }, amountInput),
       field({ label: 'Meal' }, mealSelect),
       preview),
     actions: [
@@ -292,12 +313,13 @@ function editEntry(ctx, date, entry) {
         toast(`Removed ${entry.name}.`, { action: { label: 'Undo', run: () => ctx.update((s) => { writableDay(s, date).entries.push(copy); }) } });
       } },
       { label: 'Save', kind: 'primary', run: (close) => {
-        const g = Number(gramsText);
-        if (!entry.quick && !(g > 0 && g < 10000)) { toast('Enter an amount in grams.'); return; }
+        const g = gramsNow();
+        if (!entry.quick && !(g > 0 && g < 10000)) { toast(byUnit ? 'Enter how many.' : `Enter an amount in ${mass}.`); return; }
         ctx.update((s) => {
           const e = writableDay(s, date).entries.find((x) => x.id === entry.id);
           if (!e) return;
-          if (!entry.quick && g !== e.grams) { e.grams = g; delete e.portionLabel; delete e.qty; }
+          if (!entry.quick && byUnit) { e.grams = g; e.qty = Number(amountText); }
+          else if (!entry.quick && g !== e.grams) { e.grams = g; delete e.portionLabel; delete e.qty; }
           e.meal = meal;
         });
         close();
@@ -347,8 +369,8 @@ function mealCards(ctx, date, plan) {
         entries.length && showNumbers ? h('span', { class: 'muted small num', text: `${fmt.energy(state, totals.kcal)} · ${fmt.grams(totals.protein)} protein` }) : null,
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${meal} options`, onClick: () => mealMenu(ctx, date, meal, entries) }, icon('more', 20)))),
     entries.length
-      ? h('div', { class: 'list' }, entries.map((e) => h('button', { class: 'list-row', type: 'button', onClick: () => editEntry(ctx, date, e), 'aria-label': `Edit ${e.name}` },
-          h('span', { class: 'list-main' }, h('span', { class: 'list-title', text: e.name }), h('span', { class: 'list-sub', text: [e.brand, showNumbers ? fmt.amount(e) : fmt.plainAmount(e)].filter(Boolean).join(' · ') })),
+      ? h('div', { class: 'list' }, entries.map((e) => h('button', { class: 'list-row', type: 'button', onClick: () => editEntry(ctx, date, e), 'aria-label': `Edit ${e.name}${isVerified(e) ? ' (verified)' : ''}` },
+          h('span', { class: 'list-main' }, nameWithMark(e), h('span', { class: 'list-sub', text: [e.brand, showNumbers ? fmt.amount(e) : fmt.plainAmount(e)].filter(Boolean).join(' · ') })),
           showNumbers ? h('span', { class: 'list-right', text: fmt.energyNum(state, Math.round(entryTotals(e).kcal)) }) : null)))
       : plannedMeal(ctx, date, plan, meal) || mealPick(ctx, d, date, meal) || (ideasOn ? null : plateIdea(ctx, d, date, meal)),
     h('div', { class: 'row' },
@@ -590,13 +612,35 @@ function render(ctx, params) {
     note: () => noteCard(ctx, date),
   };
   const blocked = d.safety.level === 'blocked' && !d.safety.needs.screen && !['edSafe', 'minor'].includes(d.safety.mode) && d.safety.allow.targets !== false ? d.safety.reasons[0] : null;
-  return h('div', { class: 'stack', dataset: { screen: 'today', date } },
+  const root = h('div', { class: 'stack', dataset: { screen: 'today', date } },
     dateNav(ctx, date, today),
     future ? banner({ tone: 'info', text: 'Planning ahead: anything you add here is logged for that day.' }) : null,
     isToday ? keeperCards(ctx, d) : null,
     blocked && isToday ? banner({ tone: 'warn', text: blocked.message }) : null,
     order.map((key) => (pieces[key] ? pieces[key]() : null)),
     Object.keys(pieces).filter((k) => !order.includes(k)).map((k) => pieces[k]()));
+  revealMeal(root);
+  return root;
+}
+
+// After food is added from the Add screen the person lands back on the meal
+// it went into (the owner, Dec 15 2026): the Add screen names the meal here,
+// and the next Today render scrolls that meal's card into view, once.
+let showMealNext = null;
+export function showMealOnReturn(meal) { showMealNext = meal || null; }
+function revealMeal(root) {
+  const meal = showMealNext;
+  if (!meal) return;
+  requestAnimationFrame(() => {
+    if (showMealNext !== meal) return;
+    showMealNext = null;
+    const cards = document.contains(root) ? [...root.querySelectorAll('section[data-meal]')] : [];
+    const card = cards.find((c) => c.dataset.meal === meal);
+    if (!card) return;
+    card.scrollIntoView({ block: 'center' });
+    card.classList.add('is-fresh');
+    setTimeout(() => card.classList.remove('is-fresh'), 1600);
+  });
 }
 
 export function register(define) {

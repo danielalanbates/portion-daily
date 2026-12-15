@@ -213,7 +213,8 @@ function render(ctx) {
     ui.scroll = false;
     ui.focus = false;
     requestAnimationFrame(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
+      const main = document.getElementById('main');   // the part of the page that scrolls
+      if (main) main.scrollTop = main.scrollHeight;
       if (wantFocus && !ui.busy && document.contains(input)) input.focus({ preventScroll: true });
     });
   }

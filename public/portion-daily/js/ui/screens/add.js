@@ -14,11 +14,13 @@ import { filterFoods, checkFood, hasRules, activeMealRules } from '../../engine/
 import { HAND_PORTIONS } from '../../engine/habits.js';
 import { loadGeneric, searchGeneric, searchMine, recentToFood, mergeResults, correctedQuery } from '../../data/foods.js';
 import { openFoodSheet, openQuickAdd, openCreateFood, foodLine, numbersOn } from '../food-sheet.js';
+import { nameWithMark, verifiedWord } from '../verified.js';
 import { openDescribe, photoOffered } from '../describe-sheet.js';
 import { cameraAvailable, startScanner } from '../scanner.js';
 import * as fmt from '../fmt.js';
 import { mealIdeasCard } from '../plan.js';
 import { queryWords, coverage } from '../../data/packaged.js';
+import { showMealOnReturn } from './today.js';
 
 const TABS = [
   { id: 'recent', label: 'Recent' },
@@ -34,29 +36,41 @@ function writableDay(state, date) {
   return state.days[date];
 }
 
+/**
+ * Food was added: go back to the day, at the meal it went into (the owner,
+ * Dec 15 2026: "when I press add an item I should be returned back to the meal
+ * I was adding an item to"). The toast with Undo travels along. `entry` may
+ * name another meal than the screen's when it was changed in the sheet.
+ */
+function backToMeal(ctx, date, meal) {
+  showMealOnReturn(meal);
+  ctx.navigate(date === ctx.today() ? '/today' : `/today/${date}`, { replace: true });
+}
+
 function foodRow(ctx, food, { meal, date, onDone }) {
   const state = ctx.state;
   const sub = [food.brand, numbersOn(ctx) ? foodLine(state, food) : null].filter(Boolean).join(' · ');
   return h('button', { class: 'list-row', type: 'button', onClick: () => openFoodSheet(ctx, food, { meal, date, onDone }) },
     h('span', { class: 'list-main' },
-      h('span', { class: 'list-title', text: food.name }),
+      nameWithMark(food),
       h('span', { class: 'list-sub', text: sub }),
-      food.unverified ? h('span', { class: 'list-sub', text: 'No ingredient list: check the label' }) : null),
+      food.unverified ? h('span', { class: 'list-sub', text: 'No ingredient list: check the label' }) : null,
+      verifiedWord(food)),
     icon('plus', 20));
 }
 
 const SECTION_ICONS = { 'Recently logged': 'history', 'Favorites': 'star', 'My foods': 'edit', 'Saved meals': 'copy', 'Your foods': 'edit', 'Common foods': 'leaf', 'Found, but without label numbers': 'edit', 'Packaged foods': 'barcode' };
 
 /** The "can't find it?" card under every search: log the typed words by Quick add, Describe or Create. */
-function notFoundCard(ctx, q, { nothing, meal, date, target }) {
+function notFoundCard(ctx, q, { nothing, meal, date, target, done }) {
   const numbers = numbersOn(ctx);
   const label = q.length > 28 ? `${q.slice(0, 27)}…` : q;
   return h('section', { class: 'card stack' },
     h('p', { class: 'list-title', text: nothing ? `Nothing found for "${q}"` : 'Can\'t find it?' }),
     h('p', { class: 'muted small', text: numbers ? 'Log it now with your best guess, let the coach estimate it from your words, or save it as your own food.' : 'Log it by name and size. No measuring needed.' }),
-    h('button', { class: 'btn btn-primary btn-block', type: 'button', onClick: () => openQuickAdd(ctx, { meal, date, name: q }) }, icon('bolt', 18), `Quick add "${label}"`),
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onClick: () => openQuickAdd(ctx, { meal, date, name: q, onDone: done }) }, icon('bolt', 18), `Quick add "${label}"`),
     numbers ? h('div', { class: 'row btn-row' },
-      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openDescribe(ctx, { meal, date, text: q }) }, icon('sparkle', 18), 'Estimate it'),
+      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openDescribe(ctx, { meal, date, text: q, onDone: (list, m) => done({ meal: m }) }) }, icon('sparkle', 18), 'Estimate it'),
       h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openCreateFood(ctx, { prefill: { name: q }, onSaved: (f) => openFoodSheet(ctx, f, target()) }) }, icon('edit', 18), 'Create food')) : null);
 }
 
@@ -68,7 +82,7 @@ function section(title, rows, note = null) {
     note ? h('p', { class: 'muted small', text: note }) : null);
 }
 
-function barcodeSheet(ctx, { meal, date }) {
+function barcodeSheet(ctx, { meal, date, onDone = null }) {
   const state = ctx.state;
   let scanner = null;
   const status = h('p', { class: 'muted', 'aria-live': 'polite' });
@@ -89,14 +103,14 @@ function barcodeSheet(ctx, { meal, date }) {
     if (!food) {
       status.textContent = 'That product is not in the food databases yet.';
       sheet.close();
-      if (!numbersOn(ctx)) { openQuickAdd(ctx, { meal, date }); toast('Product not found. Say what it was instead.'); return; }
-      openCreateFood(ctx, { prefill: { code: digits }, onSaved: (f) => openFoodSheet(ctx, f, { meal, date }) });
+      if (!numbersOn(ctx)) { openQuickAdd(ctx, { meal, date, onDone }); toast('Product not found. Say what it was instead.'); return; }
+      openCreateFood(ctx, { prefill: { code: digits }, onSaved: (f) => openFoodSheet(ctx, f, { meal, date, onDone }) });
       toast('Product not found. Add it from the label.');
       return;
     }
     const check = checkFood(food, state.prefs.rules, meal, activeMealRules(state.prefs.mealRules, date));
     sheet.close();
-    openFoodSheet(ctx, check.unverified ? { ...food, unverified: true } : food, { meal, date });
+    openFoodSheet(ctx, check.unverified ? { ...food, unverified: true } : food, { meal, date, onDone });
   };
 
   const sheet = openSheet({
@@ -122,7 +136,7 @@ function barcodeSheet(ctx, { meal, date }) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookup(input.value); } });
 }
 
-function addSavedMeal(ctx, saved, { meal, date }) {
+function addSavedMeal(ctx, saved, { meal, date, onDone = null }) {
   const state = ctx.state;
   const ok = [];
   let blocked = 0;
@@ -139,6 +153,7 @@ function addSavedMeal(ctx, saved, { meal, date }) {
   toast(`Added ${ok.length} ${ok.length === 1 ? 'item' : 'items'} to ${meal.toLowerCase()}${blocked ? `; ${blocked} blocked by your rules` : ''}.`, {
     action: { label: 'Undo', run: () => ctx.update((s) => { const day = writableDay(s, date); day.entries = day.entries.filter((e) => !ids.includes(e.id)); }) },
   });
+  if (onDone) onDone({ meal });
 }
 
 function portionsCard(ctx, date) {
@@ -165,7 +180,9 @@ function render(ctx, params, query) {
   // The coach links here with a search already filled in (#/add?q=banana).
   if (typeof query.q === 'string' && query.q && query.q !== ui.queryQ) ui.q = query.q.slice(0, 80);
   ui.queryQ = query.q || null;
-  const target = () => ({ meal: ui.meal, date, onDone: null });
+  // Every way of adding from this screen ends back on the day, at the meal.
+  const done = (entry) => backToMeal(ctx, date, (entry && entry.meal) || ui.meal);
+  const target = () => ({ meal: ui.meal, date, onDone: done });
   const recents = recentFoods(state.days, today, 45, 60);
   const rules = state.prefs.rules;
   const results = h('div', { class: 'stack', id: 'add-results' });
@@ -175,7 +192,7 @@ function render(ctx, params, query) {
     const nodes = [];
     if (!q) {
       // The coach's ready meals for the chosen meal come first (ui/plan.js).
-      nodes.push(mealIdeasCard(ctx, date, ui.meal));
+      nodes.push(mealIdeasCard(ctx, date, ui.meal, done));
       const tabs = h('div', { class: 'chat-suggest', role: 'tablist', 'aria-label': 'Food lists' }, TABS.map((t) => h('button', {
         class: 'chip-btn', type: 'button', role: 'tab', 'aria-selected': String(ui.tab === t.id), 'aria-pressed': String(ui.tab === t.id),
         onClick: () => { ui.tab = t.id; paint(); },
@@ -257,7 +274,7 @@ function render(ctx, params, query) {
           class: 'list-row', type: 'button', 'aria-label': `Add ${b.name} from the label`,
           onClick: () => (numbersOn(ctx)
             ? openCreateFood(ctx, { prefill: { name: b.name, brand: b.brand, code: b.code }, onSaved: (f) => openFoodSheet(ctx, f, target()) })
-            : openQuickAdd(ctx, { name: b.name, meal: ui.meal, date })),
+            : openQuickAdd(ctx, { name: b.name, meal: ui.meal, date, onDone: done })),
         },
         h('span', { class: 'list-main' },
           h('span', { class: 'list-title', text: b.name }),
@@ -269,7 +286,7 @@ function render(ctx, params, query) {
       if (hidden) nodes.push(h('p', { class: 'muted small center', text: `${hidden} ${hidden === 1 ? 'result' : 'results'} hidden by your food rules.` }));
       // Whatever the search found, the typed words can always be logged in one tap.
       const nothing = !mine.allowed.length && !common.length && !brand.length && (packagedReady || ['offline', 'down'].includes(ui.packaged.status));
-      nodes.push(notFoundCard(ctx, q, { nothing, meal: ui.meal, date, target }));
+      nodes.push(notFoundCard(ctx, q, { nothing, meal: ui.meal, date, target, done }));
     }
     results.replaceChildren(...nodes.filter(Boolean));
   };
@@ -322,12 +339,12 @@ function render(ctx, params, query) {
       date !== today ? h('span', { class: 'badge badge-muted', text: fmt.dayLabel(date, today) }) : null),
     h('div', { class: 'search' }, icon('search', 18), input),
     h('div', { class: 'row btn-row' },
-      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openDescribe(ctx, { meal: ui.meal, date }) }, icon('sparkle', 18), 'Describe'),
-      photoOffered(ctx.derived().safety) ? h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openDescribe(ctx, { meal: ui.meal, date, photo: true }) }, icon('camera', 18), 'Photo') : null,
-      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => barcodeSheet(ctx, { meal: ui.meal, date }) }, icon('barcode', 18), 'Scan'),
-      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openQuickAdd(ctx, { meal: ui.meal, date }) }, icon('bolt', 18), 'Quick add'),
+      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openDescribe(ctx, { meal: ui.meal, date, onDone: (list, m) => done({ meal: m }) }) }, icon('sparkle', 18), 'Describe'),
+      photoOffered(ctx.derived().safety) ? h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openDescribe(ctx, { meal: ui.meal, date, photo: true, onDone: (list, m) => done({ meal: m }) }) }, icon('camera', 18), 'Photo') : null,
+      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => barcodeSheet(ctx, { meal: ui.meal, date, onDone: done }) }, icon('barcode', 18), 'Scan'),
+      h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openQuickAdd(ctx, { meal: ui.meal, date, onDone: done }) }, icon('bolt', 18), 'Quick add'),
       // Creating a food means typing its label values, so it is offered only while numbers are on.
-      numbersOn(ctx) ? h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openCreateFood(ctx, { onSaved: (f) => openFoodSheet(ctx, f, { meal: ui.meal, date }) }) }, icon('edit', 18), 'Create') : null),
+      numbersOn(ctx) ? h('button', { class: 'btn btn-secondary grow', type: 'button', onClick: () => openCreateFood(ctx, { onSaved: (f) => openFoodSheet(ctx, f, target()) }) }, icon('edit', 18), 'Create') : null),
     hasRules(rules, state.prefs.mealRules) ? banner({ tone: 'info', text: 'Your food rules are on. They lower the chance of logging a food you avoid, but they cannot see cross-contamination or a missing ingredient list. If you have an allergy, always read the label.' }) : null,
     state.prefs.trackingMode === 'portions' ? portionsCard(ctx, date) : null,
     results);

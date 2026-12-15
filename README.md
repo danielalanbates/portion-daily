@@ -3,7 +3,7 @@
 A free food diary with a coach, for any level of experience: from one habit a day to full macro tracking.
 
 - **Use it:** https://batesai.org/portion-daily (installs to a phone's home screen from the browser)
-- **Version:** 2.4.0 (see [Releases](../../releases))
+- **Version:** 2.5.0 (see [Releases](../../releases))
 - **Contact:** help@batesai.org · https://batesai.org
 - © 2026 Daniel Bates / Bates LLC. All rights reserved. See [LICENSE.md](LICENSE.md): non-commercial use allowed; commercial use needs a license and carries a 10% revenue share.
 
@@ -13,6 +13,7 @@ A free food diary with a coach, for any level of experience: from one habit a da
 |---|---|
 | Diary | Search, barcode, "describe what you ate", photo, quick add, recipes, saved meals, copy a meal or a whole day, a note on each day |
 | Foods | 12,887 common foods and restaurant dishes with household portions (USDA); 409,551 brand-name products from the manufacturers' labels (USDA Branded Foods), by name or barcode; other packaged foods from Open Food Facts |
+| Verified foods | A check after a food's name means its numbers are verified: USDA's data from the start, any other food only after its numbers were compared with the product's label. Unverified foods say so, and a packaged food can be sent to be checked, with a photo of its label. Nobody else sees a submitted food until it passes (rules Q1–Q8 in `docs/portion-daily/SCIENCE.md`) |
 | Tracking levels | Habits only, hand portions, calories and protein, full macros, vitamins and minerals. Switch at any time |
 | Plan | Targets from your own weight trend and food log; phases (baseline, loss, maintenance, gain) with breaks; a weekly review that changes one thing at a time |
 | Check-ins | Weigh-ins are optional. So are a waist by tape, a measured body fat and an experimental photo check-in that works from marks you place yourself: the photos never leave the device and no model looks at them. None of these sets a target |

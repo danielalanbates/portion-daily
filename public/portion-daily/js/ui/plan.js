@@ -118,7 +118,7 @@ export function currentPlan(ctx, d, date) {
   return replan({ stored: day.plan, targets: plannerTargets(workingTargets(d)), mealNames: state.prefs.meals.names, logged: loggedByMeal(day), rules: state.prefs.rules, mealRules: activeMealRules(state.prefs.mealRules, date) });
 }
 
-function logMeal(ctx, date, meal) {
+function logMeal(ctx, date, meal, onLogged = null) {
   const ids = [];
   // In hand-portion mode the day's palm, fist, cupped-hand and thumb counts go up too.
   const hands = ctx.state.prefs.trackingMode === 'portions' ? handCounts(meal.items) : null;
@@ -139,6 +139,7 @@ function logMeal(ctx, date, meal) {
       if (hands) for (const k of Object.keys(hands)) day.portions[k] = Math.max(0, (day.portions[k] || 0) - hands[k]);
     }) },
   });
+  if (onLogged) onLogged();
 }
 
 /** The summary card: offer a plan, or show how the planned day lands. */
@@ -331,7 +332,7 @@ export function mealPick(ctx, d, date, mealName) {
 }
 
 /** "Coach picks for lunch" on the Add screen: three ready meals, whatever is already logged. */
-export function mealIdeasCard(ctx, date, mealName) {
+export function mealIdeasCard(ctx, date, mealName, onLogged = null) {
   const d = ctx.derived();
   if (date < ctx.today() || !suggestAvailable(ctx, d)) return null;
   const ideas = mealIdeas(ctx, date, mealName, { count: 3 });
@@ -348,7 +349,7 @@ export function mealIdeasCard(ctx, date, mealName) {
     ideas.map((meal, i) => h('div', { class: ['stack', i ? 'idea-sep' : ''] },
       h('p', { class: 'small muted' }, h('strong', { text: `Idea ${i + 1}` }), ` · ${ideaLine(ctx, meal)}`),
       ideaItems(ctx, date, mealName, meal),
-      h('button', { class: 'btn btn-secondary btn-block', type: 'button', 'aria-label': `Log idea ${i + 1} for ${mealName.toLowerCase()}`, onClick: () => logMeal(ctx, date, meal) }, icon('check', 18), 'Log this meal'))));
+      h('button', { class: 'btn btn-secondary btn-block', type: 'button', 'aria-label': `Log idea ${i + 1} for ${mealName.toLowerCase()}`, onClick: () => logMeal(ctx, date, meal, onLogged) }, icon('check', 18), 'Log this meal'))));
 }
 
 /**

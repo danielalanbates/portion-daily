@@ -137,7 +137,7 @@ export async function improveWithPackaged(ctx, rows, { timeout = 9000 } = {}) {
  * Open the sheet.
  *   opts: { meal, date }
  */
-export function openDescribe(ctx, { meal, date, photo = false, text: startText = '' } = {}) {
+export function openDescribe(ctx, { meal, date, photo = false, text: startText = '', onDone = null } = {}) {
   const state = ctx.state;
   const mealName = meal || state.prefs.meals.names[0];
   const day = date || ctx.today();
@@ -353,6 +353,7 @@ export function openDescribe(ctx, { meal, date, photo = false, text: startText =
     toast(`Logged ${entries.length} ${entries.length === 1 ? 'food' : 'foods'} to ${mealName.toLowerCase()}.`, {
       action: { label: 'Undo', run: () => ctx.update((s) => { const dd = writableDay(s, day); dd.entries = dd.entries.filter((e) => !ids.has(e.id)); }) },
     });
+    if (onDone) onDone(entries, mealName);
   }
 
   const privacy = cloud

@@ -191,6 +191,29 @@ test('life around the plan: occasions, good news, illness, the diary read back',
   assert.ok(/Tap Add, then Scan/.test(r.reply) && r.out.actions[0].to === '/add', r.reply);
   r = say('how_to', 'i keep forgetting to log my meals');
   assert.match(r.reply, /More → Meals/);
+  // body check-ins are found by their own words, and a food photo is still a food photo
+  for (const q of ['how do i log my waist', 'can i track my body fat', 'how do i do a photo check-in', 'can i take progress photos of my body', 'where do i put my measurements']) {
+    r = say('how_to', q);
+    assert.ok(/Other check-ins/.test(r.reply) && /set none of your targets/.test(r.reply) && r.out.actions[0].to === '/progress', `${q}: ${r.reply}`);
+  }
+  assert.match(say('how_to', 'how do i take a photo of my lunch').reply, /Food photos only/);
+  assert.match(say('how_to', 'where do i enter my weight').reply, /weight card/);
+  // body check-ins: how to start, then the person's own figures, always as a range and never as a target
+  r = say('body_checkin', 'what is my body fat');
+  assert.equal(r.key, 'bodyCheckin');
+  assert.ok(/Other check-ins/.test(r.reply) && /set none of your targets/.test(r.reply) && !/\d%/.test(r.reply), r.reply);
+  r = say('body_checkin', 'can you look at a photo of my body and tell me my body fat');
+  assert.ok(/^I cannot see photos/.test(r.reply) && /not kept or sent anywhere/.test(r.reply), r.reply);
+  const withBody = { ...env, state: { ...env.state, profile: { ...env.state.profile, heightCm: 180, sex: 'male' }, prefs: { ...env.state.prefs, body: { waist: true, bodyFat: false, photo: false } }, body: [{ date: addDays(env.today, -40), waistCm: 99 }, { date: addDays(env.today, -2), waistCm: 95.4 }] } };
+  r = say('body_checkin', 'is my waist going down', withBody);
+  assert.ok(/puts your waist at 0\.53 of your height, which a published equation turns into a body-fat range of 22 to 30%/.test(r.reply) && /your waist is down\./.test(r.reply) && r.out.actions[0].to === '/progress', r.reply);
+  assert.deepEqual(wordingProblems(r.reply), []);
+  assert.match(more('bodyCheckin'), /an equation, not a measurement/);
+  // someone who says they dislike their body is offered no measurement and no figure
+  r = say('body_image', 'i hate how my body looks', withBody);
+  assert.equal(r.key, 'bodyImage');
+  assert.ok(/I do not comment on how anyone looks/.test(r.reply) && !/\d/.test(r.reply) && !/waist|body fat|check-in|photo/i.test(r.reply) && r.out.actions[0].to === '/more/health', r.reply);
+  assert.deepEqual(wordingProblems(r.reply), []);
   r = say('eat_next', "i'm bored of chicken and rice");
   assert.equal(r.key, 'variety');
   r = say('plateau', 'why am i not losing weight');

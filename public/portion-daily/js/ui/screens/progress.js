@@ -14,6 +14,7 @@ import { ENERGY, TREND } from '../../engine/constants.js';
 import { trendChart, dayBars, weekDots } from '../charts.js';
 import { nutritionReport, notedDays, REPORT } from '../../engine/report.js';
 import { planTimelineCard } from '../review.js';
+import { bodyCard } from '../body.js';
 import * as fmt from '../fmt.js';
 
 let ui = { range: 30, reportSpan: 7 };
@@ -247,6 +248,7 @@ function render(ctx) {
     weightOk && gap.rebaseline ? banner({ tone: 'info', title: 'Welcome back', text: 'It has been a while since your last weigh-in, so the trend starts fresh from here. No catching up needed.' }) : null,
     weightOk ? weightCard(ctx, d) : banner({ tone: 'info', text: 'Weight tracking is switched off. Consistency and habits are what count here.' }),
     weightOk ? chartCard(ctx, d) : null,
+    bodyCard(ctx, d),
     planTimelineCard(ctx, d),
     consistencyCard(ctx, d),
     reportCard(ctx, d),

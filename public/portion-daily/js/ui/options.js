@@ -17,6 +17,13 @@ export const TRACKERS = [
   ['steps', 'Activity', 'Steps or active calories from your phone or watch. Never added to your food.'],
 ];
 
+/** Other body check-ins a person may choose (prefs.body; rules J19, J20). Asked in setup and in More, never required. */
+export const BODY_CHECKINS = [
+  ['waist', 'Waist', 'A tape measure, every few weeks'],
+  ['bodyFat', 'Measured body fat', 'From a scan, calipers or a body-composition scale'],
+  ['photo', 'Photo check-in (experimental)', 'Two photos you mark yourself, about once a month. They never leave this device and are not kept'],
+];
+
 /** Coach tones (prefs.coach.tone). The tone changes wording only, never decisions. */
 export const TONES = [{ label: 'Warm', value: 'warm' }, { label: 'Direct', value: 'direct' }, { label: 'Firm', value: 'tough' }, { label: 'Playful', value: 'playful' }];
 

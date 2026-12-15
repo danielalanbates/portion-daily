@@ -18,7 +18,7 @@ import { ACTIVITY_LEVELS, formulaTdee, energyDensity, fatMassKg } from '../../en
 import { computeTargets, DIET_STYLES, lossRate, gainRate } from '../../engine/targets.js';
 import { weightIn, weightOut, lengthIn, ftInToCm, round, formatEnergy, energyIn, energyOut, volumeIn, volumeOut } from '../../engine/units.js';
 import { foodLanguageField } from '../food-language.js';
-import { TRACKERS, ACTIVITY_INPUTS, TONES, DAYS, ACCENTS, DAY_START_HOURS, dayStartLabel, PACES, paceToPct } from '../options.js';
+import { TRACKERS, BODY_CHECKINS, ACTIVITY_INPUTS, TONES, DAYS, ACCENTS, DAY_START_HOURS, dayStartLabel, PACES, paceToPct } from '../options.js';
 import { RULE_WORDS } from '../../data/rule-words.js';
 import { importJSON } from '../../core/store.js';
 import { accountAvailable } from '../../core/account.js';
@@ -87,6 +87,7 @@ function freshDraft(state) {
     eating: (state.prefs.rules.presets || []).filter((id) => PRESETS.some((x) => x.id === id && x.kind !== 'allergen')),
     avoid: [...(state.prefs.rules.bannedOther || [])],
     weighing: state.prefs.weighing.frequency || 'daily',
+    body: { waist: false, bodyFat: false, photo: false, ...(state.prefs.body || {}) },
     weightDisplay: state.prefs.weighing.display || null,
     hideNumbers: !!state.prefs.hideNumbers,
     dietStyle: state.prefs.diet.style || 'balanced',
@@ -405,7 +406,12 @@ function stepTracking(ctx) {
       segmented({ label: 'How often you weigh in', options: [{ label: 'Most days', value: 'daily' }, { label: 'Weekly', value: 'weekly' }, { label: 'Not at all', value: 'off' }], value: d.weighing, onChange: (v) => { d.weighing = v; rerender(); } }),
       h('p', { class: 'field-hint', text: 'Daily weigh-ins give the clearest trend; the app averages out the daily ups and downs.' }),
       d.weighing !== 'off' ? h('div', { class: 'field' }, h('p', { class: 'field-label', text: 'What to show after a weigh-in' }),
-        segmented({ label: 'Weight display', small: true, options: [{ label: 'Trend and readings', value: 'full' }, { label: 'Trend only', value: 'trendOnly' }], value: d.weightDisplay || 'full', onChange: (v) => { d.weightDisplay = v; } })) : null),
+        segmented({ label: 'Weight display', small: true, options: [{ label: 'Trend and readings', value: 'full' }, { label: 'Trend only', value: 'trendOnly' }], value: d.weightDisplay || 'full', onChange: (v) => { d.weightDisplay = v; } })) : null,
+      allow.bodyCheckins !== false ? h('div', { class: 'field' }, h('p', { class: 'field-label', text: 'Other check-ins (optional)' }),
+        h('div', { class: 'chips' }, BODY_CHECKINS.filter(([key]) => key !== 'photo' || allow.bodyPhoto !== false).map(([key, label]) => h('button', { class: 'chip-btn', type: 'button', 'aria-pressed': String(!!d.body[key]), onClick: () => { d.body = { ...d.body, [key]: !d.body[key] }; rerender(); } }, label))),
+        h('p', { class: 'field-hint', text: d.weighing === 'off'
+          ? 'None is needed. Without a scale the plan keeps to its starting estimate; a waist or a photo check-in gives you something to watch instead.'
+          : 'None is needed. They are a record for you and set none of your targets.' })) : null),
     numbers && allow.manualTargets !== false ? h('div', { class: 'card stack' },
       switchRow({ label: 'Hide the numbers', hint: 'Log meals by name and size, with no calories or grams on screen. The plan still runs in the background. You can change this any time in More → How you track.', checked: !!d.hideNumbers, onChange: (v) => { d.hideNumbers = v; } })) : null,
     numbers ? h('div', { class: 'card stack' },
@@ -642,6 +648,7 @@ function finish(ctx) {
     s.prefs.rules.bannedOther = [...d.avoid];
     if (s.prefs.rules.except) for (const t of removed) delete s.prefs.rules.except[t];
     s.prefs.weighing.frequency = d.weighing;
+    s.prefs.body = { waist: !!d.body.waist, bodyFat: !!d.body.bodyFat, photo: !!d.body.photo };
     if (d.weightDisplay) s.prefs.weighing.display = d.weightDisplay;
     s.prefs.hideNumbers = !!d.hideNumbers;
     s.prefs.diet.style = p.prefs.diet.style;

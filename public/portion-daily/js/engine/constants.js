@@ -243,3 +243,23 @@ export const REVIEW = {
   REGAIN_RED_PCT: 3,            // L4
   KCAL_PER_KG_LOST: 22,         // H8  maintenance energy falls by roughly 22 kcal/day per kg lost
 };
+
+// Body check-ins by choice (rules J19, J20, S24). None of these numbers ever
+// reaches a calorie or protein target: they are a record for the user.
+export const BODY = {
+  WAIST_MIN_CM: 40,             // J19 accepted tape readings
+  WAIST_MAX_CM: 250,
+  WHTR_MIN: 0.30,               // J19 J20 a ratio outside this span is a marking or typing slip
+  WHTR_MAX: 1.00,
+  WHTR_LINE: 0.5,               // J19 "keep your waist to less than half your height" (Browning 2010)
+  BF_MIN: 3,                    // same span the engine accepts for a measured body fat (A2)
+  BF_MAX: 70,
+  RFM_RANGE_TAPE: 4,            // J19 ± points around the Relative Fat Mass estimate: about one SD of its error against DXA
+  RFM_RANGE_PHOTO: 6,           // J20 ± points when the waist came from marks on photos (wider: unvalidated)
+  WAIST_NOISE_CM: 2,            // J19 a tape change smaller than this is "about the same"
+  WHTR_NOISE_PHOTO: 0.025,      // J20 the same for photo check-ins (about 4 cm at 170 cm)
+  DIRECTION_MIN_DAYS: 28,       // J19 a direction is named only across check-ins at least four weeks apart
+  PHOTO_GAP_DAYS: 21,           // J20 S24 the next photo check-in opens three weeks after the last
+  FRONT_WIDTH_SPAN: [0.10, 0.50], // J20 waist width ÷ body height on the front photo that can be a person
+  SIDE_DEPTH_SPAN: [0.07, 0.50],  // J20 the same for the side photo
+};

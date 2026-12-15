@@ -13,7 +13,7 @@
 // release shows up on the next load, and an offline device still opens
 // instantly. The large food table and the icons are cache-first.
 
-const CACHE = 'portion-daily-v2.3.0-42d978bd8411';
+const CACHE = 'portion-daily-v2.4.0-f3566c62ec44';
 const PRECACHE = [
   './',
   './icons/apple-touch-icon.png',
@@ -55,6 +55,7 @@ const PRECACHE = [
   './js/data/rule-words.js',
   './js/engine/alarms.js',
   './js/engine/balance.js',
+  './js/engine/body.js',
   './js/engine/constants.js',
   './js/engine/derive.js',
   './js/engine/describe.js',
@@ -82,6 +83,8 @@ const PRECACHE = [
   './js/main.js',
   './js/ui/account-summary.js',
   './js/ui/alarms.js',
+  './js/ui/body-photo.js',
+  './js/ui/body.js',
   './js/ui/charts.js',
   './js/ui/describe-sheet.js',
   './js/ui/dom.js',

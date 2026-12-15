@@ -16,7 +16,7 @@ import { alarmsIcs } from '../../engine/alarms.js';
 import { alarmSupport, askAlarmPermission, scheduleAlarms } from '../alarms.js';
 import { download } from '../../core/store.js';
 import { microsAvailable } from '../../data/micros.js';
-import { TRACKERS, ACTIVITY_INPUTS, DAY_START_HOURS, dayStartLabel } from '../options.js';
+import { TRACKERS, BODY_CHECKINS, ACTIVITY_INPUTS, DAY_START_HOURS, dayStartLabel } from '../options.js';
 
 const TRACKING = [
   { mode: 'habits', level: 0, icon: 'leaf', title: 'Habits only', sub: 'One or two small habits. No food logging.' },
@@ -227,6 +227,9 @@ function tracking(ctx) {
       h('div', { class: 'field' }, h('p', { class: 'field-label', text: 'What you see' }),
         segmented({ label: 'Weight display', options: [{ label: 'Trend and readings', value: 'full' }, { label: 'Trend only', value: 'trendOnly' }], value: state.prefs.weighing.display || (d.safety.caution ? 'trendOnly' : 'full'), onChange: (v) => ctx.update((s) => { s.prefs.weighing.display = v; }) }),
         h('p', { class: 'field-hint', text: 'Trend only hides single readings, which bounce around from water and food. The plan follows the trend either way.' }))) : null,
+    d.safety.allow.bodyCheckins !== false ? card({ title: 'Other check-ins' },
+      h('p', { class: 'small muted', text: 'All optional. They are a record for you on Progress and set none of your targets; a check-in every few weeks is plenty.' }),
+      BODY_CHECKINS.filter(([key]) => key !== 'photo' || d.safety.allow.bodyPhoto !== false).map(([key, label, hint]) => switchRow({ label, hint, checked: !!state.prefs.body[key], onChange: (v) => ctx.update((s) => { s.prefs.body[key] = v; }) }))) : null,
     card({ title: 'Extra things to track' }, TRACKERS.map(([key, label, hint]) => switchRow({ label, hint, checked: !!state.prefs.trackers[key], onChange: (v) => ctx.update((s) => { s.prefs.trackers[key] = v; }) })),
       state.prefs.trackers.steps && numbersOn(ctx) ? field({ label: 'Enter activity as', hint: 'Calories means the active number from your watch. Either way it is a record only and is never added to your food (rule M4).' },
         segmented({ label: 'Enter activity as', small: true, options: ACTIVITY_INPUTS, value: state.prefs.activityInput === 'kcal' ? 'kcal' : 'steps', onChange: (v) => ctx.update((s) => { s.prefs.activityInput = v; }) })) : null),

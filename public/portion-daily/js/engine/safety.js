@@ -134,6 +134,7 @@ function allowAll() {
     fasting: true, lowCarb: true, highProtein: true, refeeds: true, flexWeek: true, preSleepProtein: true,
     waterGoal: true, preMealWater: true, sodiumCoaching: true,
     chat: true, cloudAI: true, reengagement: true, stepGoalIncrease: true,
+    bodyCheckins: true, bodyEstimate: true, bodyPhoto: true,   // S24: a waist or a measured body fat; the body-fat estimate; the photo check-in
   };
 }
 
@@ -196,6 +197,7 @@ export const MESSAGES = {
  *   reasons: [{ rule, code, message }]
  *   allow:  { targets, autoTargets, calorieTargets, proteinTargets, manualTargets, deficit, surplus,
  *             weightTargets, weighIn, weighInPrompts, dailyNumber, charts, streaks, leaderboards, social, stakes,
+ *             bodyCheckins, bodyEstimate, bodyPhoto (S24),
  *             fasting, lowCarb, highProtein, refeeds, flexWeek, preSleepProtein, waterGoal, preMealWater,
  *             sodiumCoaching, chat, cloudAI, reengagement, stepGoalIncrease }
  *   limits: { lowestRateOnly, maxRatePct, deficitCapKcal, deficitCapShare, proteinPerKg, proteinMaxPerKg,
@@ -254,6 +256,12 @@ export function evaluate(state, today, trendKg = null) {
   const result = () => {
     const level = blocked ? 'blocked' : caution ? 'caution' : 'ok';
     if (!allow.deficit) { allow.stakes = false; allow.refeeds = false; allow.flexWeek = false; allow.fasting = false; }
+    // S24 — body check-ins. None where weigh-ins are off limits (under 18, ED-safe mode), before the
+    // age is known, or in pregnancy and the eight weeks after a birth (a waist says nothing about fat then).
+    if (!allow.weighIn || age === null || sc.pregnant || sc.postnatal8w) off(allow, ['bodyCheckins', 'bodyEstimate', 'bodyPhoto']);
+    // The body-fat estimate and the photo check-in are for adults outside the caution group
+    // (S8, S9a) who are not underweight for the app's purposes and have no active pause.
+    else if (cautionGroup || (bmi !== null && bmi < SAFETY.BMI_FLOOR) || (sc.paused && sc.paused.since)) off(allow, ['bodyEstimate', 'bodyPhoto']);
     if (!allow.targets) off(allow, NUMBERS);
     allow.manualDeficit = allow.deficit ? 'self' : clinicianValues && !hardNoManual ? 'clinician' : false;
     return { level, mode, reasons, allow, limits, needs, flagged, caution: cautionGroup, bmi: bmi === null ? null : Math.round(bmi * 10) / 10, age };

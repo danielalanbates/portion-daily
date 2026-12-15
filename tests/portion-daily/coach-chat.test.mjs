@@ -227,3 +227,26 @@ test('a flag raised only in chat is marked as correctable; one from elsewhere is
   assert.ok(c.s.profile.screen.paused && c.s.profile.screen.paused.source === 'chat', JSON.stringify(c.s.profile.screen.paused));
   assert.equal(availability(deriveNow(c.s, TODAY)).chat, false, 'no chat during a pause');
 });
+
+test('body check-ins and body dislike are told apart, end to end', async () => {
+  for (const q of ['how do I log my waist?', 'how do i track my body fat', 'what is my body fat', 'where do i enter my waist measurement']) {
+    const m = await world().chat.turn(q);
+    assert.ok(/Other check-ins/.test(m.text) && /set none of your targets/.test(m.text), `${q}: ${m.text}`);
+  }
+  for (const q of ['can I do a photo check-in instead of weighing?', 'can you look at a photo of my body and tell me my body fat']) {
+    const m = await world().chat.turn(q);
+    assert.match(m.text, /^I cannot see photos, and nothing else looks at them either/, q);
+  }
+  for (const q of ['i hate how my body looks', 'i feel fat', 'i am so ugly']) {
+    const m = await world().chat.turn(q);
+    assert.ok(/^That is a hard feeling/.test(m.text) && !/waist|body fat|check-in|\d/i.test(m.text), `${q}: ${m.text}`);
+  }
+  // with check-ins logged, the reply gives the person's own figures
+  const { s, chat } = world();
+  s.prefs.body = { waist: true, bodyFat: true, photo: true };
+  s.body = [{ date: day(1), waistCm: 99 }, { date: TODAY, waistCm: 95.4 }];
+  const m = await chat.turn('is my waist going down');
+  assert.match(m.text, /puts your waist at 0\.53 of your height/);
+  assert.match(m.text, /your waist is down\./);
+});
+

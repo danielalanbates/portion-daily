@@ -29,13 +29,11 @@ For any agent or person changing Portion Daily. Read this first, then
 | Dates | Local calendar days as `YYYY-MM-DD` strings from `core/dates.js`; never `toISOString()` for a day key |
 | Licence | Copyright line in every new file. Data sources and their licences are listed in `NOTICE.md` |
 
-## Where things live
+## Where things live (repo `danielalanbates/website`)
 
-> This public repository mirrors the app, its docs, its unit tests and its build tools at each release.
-> The paths below are the same here. The API Worker (`workers/portion-daily/`), the site Functions and the
-> deployment are kept in the site's own private repository and are not part of this mirror.
-
-### Paths
+> A public mirror, `danielalanbates/portion-daily`, holds the app, these docs, the unit tests and the tools
+> at each release (same paths). The API Worker, the site Functions and the deployment are only here.
+> Write these docs so they can be published as they are: say "the owner", never a name or a personal detail.
 
 | Path | What |
 |---|---|
@@ -380,6 +378,13 @@ deciding which side is wrong.
 4. Merge to `main` → live in about two minutes.
 5. Check https://batesai.org/portion-daily/ in a real browser:
    `python3 tests/portion-daily/browser_check.py https://batesai.org/portion-daily/ --live`.
+6. For a numbered release: `gh release create portion-daily-vX.Y.Z` here, then
+   bring the public mirror up to date. In a checkout of
+   `danielalanbates/portion-daily` run
+   `tools/portion-daily/make_public_mirror.sh <that checkout>` from this repo,
+   run the unit tests there, open a pull request, merge, and
+   `gh release create vX.Y.Z` on the mirror. The script copies the app, docs,
+   tests and tools and leaves out everything that needs the Worker.
 
 ### Food rules (Dec 13 2026)
 

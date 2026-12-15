@@ -1,0 +1,25 @@
+{
+  "name": "Portion Daily",
+  "short_name": "Portion",
+  "description": "A free food diary and nutrition coach. No ads, optional sign-in, works offline.",
+  "id": "/portion-daily/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f3",
+  "theme_color": "#1c6f47",
+  "categories": ["health", "food", "lifestyle"],
+  "icons": [
+    { "src": "./icons/touch-icon-plate-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Add food", "short_name": "Add", "url": "./#/add" },
+    { "name": "Talk to the coach", "short_name": "Coach", "url": "./#/coach" },
+    { "name": "Log weight", "short_name": "Weight", "url": "./#/progress/weight" }
+  ]
+}

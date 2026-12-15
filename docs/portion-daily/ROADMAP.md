@@ -1,0 +1,165 @@
+# Portion Daily: roadmap
+
+Written for whoever picks this up next, human or AI. Start with
+`ARCHITECTURE.md` (how it is built) and `SCIENCE.md` (what it must do).
+
+## Owner's goal (2026-12-12, in his words, summarized)
+
+A world-class food diary and coach that takes a person of any dieting skill
+level to their goal; extremely customisable; every function of a standard food
+diary; a simple interface; motivation that fits the type of user (social,
+fiscal, self-actualising); a basic trained AI at the heart of the coach so it
+is conversational and varied, while coaching, plans and mesocycles stay hard
+coded from current science. Home: batesai.org/portion-daily, open beta, every
+change goes live.
+
+## Release log
+
+| Date | Release | What changed |
+|---|---|---|
+| 2026-12-11 | v0.1 live | The standalone repo's v0.1 beta was deployed to /portion-daily (PR #35) |
+| 2026-12-12 | v2 live | v2 replaces v0.1 at /portion-daily. Common-foods table completed from committed sources (7,493 foods after repeated names were merged; banana, apple, avocado and other staples now found). v0.1's data stays in the browser under its own `pd.*` keys |
+| 2026-12-12 | Skill ladder, v0.1 import | The app suggests a lighter or fuller tracking level (J2, J6, H5). v0.1 diaries and own foods come over once on first load (`core/beta.js`); the `pd.*` keys are kept |
+| 2026-12-12 | Account step, email accounts | Right after the setup questions, an optional step offers the BatesAI account by Google or by email (create or sign in), shared with every batesai.org app. Email passwords use PBKDF2; failed sign-ins are limited; a Google sign-in revokes an unproven password on the same address. No password reset yet (`ui/screens/account.js`) |
+| 2026-12-12 | Coach picks shown without a tap | Every empty meal on Today shows a ready coach pick (foods, amounts, "Log this meal", "Another idea"); nothing is stored until it is logged or swapped. A meal that already has food gets a "Meal ideas" button, and the Add screen leads with three "Coach picks for {meal}". Hand-portion mode now gets picks too, in palms, fists, cupped hands and thumbs with no calories, and logging one adds to the day's hand counts (rule J3). Picks stay off in habits-only mode and wherever numbers are off for safety (`ui/plan.js` `mealPick`, `mealIdeasCard`, `mealIdeas`) |
+| 2026-12-12 | Linked account on profile | A card at the top of More and of More → Profile shows the linked BatesAI account: name, email, how it signs in (Google, Apple or email) and Sign out. `/api/portiondaily/me` now returns `method` (never the password hash). Coming back from Google sign-in shows whether it worked (`?signed_in=1` / `?error=`), so a failed sign-in is no longer silent (`ui/account-summary.js`) |
+| 2026-12-12 | BatesAI sign-in | Optional sign-in with the same Google login as every batesai.org app; the diary syncs to the member's account and follows them between devices (`core/account.js`, `/api/portiondaily/*`, D1 `pd_state`). Signed out, nothing changes |
+| 2026-12-12 | Coach picks, weekly balance | "Coach pick" on each empty Today meal plans that meal alone from the user's foods, sized to its share of what is left (`ui/plan.js` `pickMeal`, planner `reserve`). Calories over target this week raise the fiber aim, tilt picks toward vegetables and set a step goal inside the M1 range; an opt-in switch spreads the extra over a few days (rule K7a, `engine/balance.js`). Steps can be typed in on Today (More → Food and tracking → Steps). The eating-safety notice on the setup plan shows once (PR #46) |
+| 2026-12-13 | Cloud voice default, US spelling | The coach's cloud voice is on by default with a plain off switch in More → Coach; app text uses US spelling (PR #51) |
+| 2026-12-13 | Food rules from a list, Learn removed | More → Food rules: type and pick from 1,413 foods and 19 groups (dairy, fried foods, red meat and more); free text cannot be added. A rule can have one exception, chosen meals and chosen days. The Learn section is gone. Egg rules also catch eggnog (PR #52) |
+| 2026-12-13 | Meal alarms | One switch per meal in More → Meals → Meal alarms, all off by default; the setup meal step asks once. Rings while the app is open; "Also add to my calendar" gives phone alarms that ring when it is closed (`engine/alarms.js`, `ui/alarms.js`) |
+| 2026-12-13 | Habits on Today, icons | Habits explain themselves and one tap adds a habit to Today as a checkbox (PR #54). Icons on card headings, meal cards and choice lists (PR #55) |
+| 2026-12-13 | Micronutrients level (code) | A fifth tracking level, Micronutrients: full macros plus 20 vitamins and minerals against the adult reference intake for the person's sex and age, on a Today card and the food sheet (rules V1–V5, `engine/micros.js`). Hidden until the USDA vitamin data is built with `tools/portion-daily/extract_micros.mjs` on a machine that can reach fdc.nal.usda.gov |
+| 2026-12-13 | Every setting asked in setup | Setup now asks pace, name, energy unit, body fat, cycle, ways of eating and foods to avoid, weigh-in frequency and display, eating pattern, extra trackers, day start, coach name, tone, review day, cloud voice, theme, accent, larger text, who sets targets and the drink goal. More's first group, "Your setup answers", mirrors setup's order; "A new day starts at" moved to More → Meals (`MORE_LAYOUT`, `ui/options.js`) |
+| 2026-12-13 | Recent foods ranked | The Add screen's Recent tab is now "Likely for <meal>": foods ordered by how often, how lately, how often at this meal and how close to this time of day they were logged (rule J11, `rankRecents` in `engine/insights.js`). Entries keep their meal and clock time for this |
+| 2026-12-13 | Describe what you ate | Add → Describe: type "2 eggs, toast and a coffee with milk", check the list, tap Log. Split on the device (`engine/describe.js`) or, with the cloud helper on, by Workers AI at `POST /api/portion/parse` (`workers/portion-daily/src/describe.js`, needs `wrangler deploy`). Foods and calories come from the app's own table (rule J12, `ui/describe-sheet.js`) |
+| 2026-12-13 | Snap a photo | Add → Photo (or "Snap a photo instead" in Describe): the camera opens, a 768 px copy goes to `POST /api/portion/photo` (`workers/portion-daily/src/photo.js`, Gemma 4 vision on Workers AI, no extra licence step, needs `wrangler deploy`), the foods it names fill the describe box and list for checking (rule J13). API 2.3.0 |
+| 2026-12-13 | New app icon | iPhone home screen icon and app icons are now a plate split half vegetables, a quarter protein, a quarter carbs (`icons/icon.svg`; PNGs drawn by `tools/portion-daily/make_touch_icons.py`; `apple-touch-icon.png` is 180 px, opaque, linked with an absolute path and `?v=2`). Social card mark updated. iOS keeps an old icon until the home screen shortcut is deleted and added again. |
+| 2026-12-13 | Updates reach phones | A home screen app that stays open in the background now checks for a new version each time it comes to the front (and every 30 minutes while open), reloads itself if the update arrived while it was in the background, or shows a Reload button that stays until tapped. More → About shows the build and has Check for updates. The Photo button now shows before the health check is answered and explains that the check comes first. `_headers` sets no-cache on the app shell and `sw.js`. |
+| 2026-12-14 | Today without numbers, and the home screen icon | When Today has no numbers (health check not answered, numbers off for safety under S9, no targets set), each empty meal shows a plate idea: an ordinary, balanced meal in kitchen words with Log this meal and Another idea (`engine/plates.js`, `ui/plate-idea.js`; a fixed list, never ranked by energy, filtered by food rules). A new Your eating rhythm card lists each meal at its planned time and ticks it when logged (S9's regular-eating prompt). The unanswered-health-check line now says what the check unlocks. Home screen icons moved to new file names (`icons/touch-icon-plate-{180,167,152,120}.png`, drawn by `tools/portion-daily/make_touch_icons.py`) because iOS reuses an icon it fetched before, and the service worker no longer answers for them. ED-safe mode itself is unchanged: it is left only as S9 allows. |
+| 2026-12-14 | No health note on Today | At the owner's ask, Today no longer shows a coach line in eating-safety or paused mode (the "No numbers here, by design" card with Health check and support). The health check and the support list stay in More → Health check (`ui/screens/more-health.js`). |
+| 2026-12-14 | Numbers on, with extra care | At the owner's decision, a positive eating screen (SCOFF ≥2) or a skipped health check no longer hides the numbers. Those users get extra care instead (rule S9a: 500 kcal deficit cap, gentlest pace at most 0.5 %/week, 1,500/1,800 kcal floor, no stakes, fasting, refeeds or low-carb). Numbers stay off only for a past eating-disorder diagnosis or disclosed purging (S9), under 18, or while the age is unknown. New "Hide the numbers" switch in setup and More → How you track (S9b). Extra care lifts by answering the five questions again in More → Health check. `engine/safety.js`, `engine/targets.js`, `ui/screens/more-health.js`, `ui/screens/more-food.js`, `ui/screens/welcome.js`. |
+| 2026-12-14 | 12 oz water button; extra-care note | Water card gains a middle step: 8 / 12 / 16 fl oz (250 / 330 / 500 ml). When extra care (S9a) is what limits the deficit, the plan's note now says so ("the daily cut stays at 500 kcal...") instead of the generic C2 cap note, so "Why these numbers?" on Today explains a high target. `ui/screens/today.js`, `engine/targets.js`. |
+| 2026-12-14 | Activity: steps or calories | The Steps card is now Activity, with a Steps / Calories switch (on the card, in setup and in More → How you track; `prefs.activityInput`). Calories means the watch's active number, saved as `days[d].activeKcal` with a 7-day average shown. Recorded only, never added to food (rule M4); the switch shows only while numbers are on. `core/schema.js`, `engine/balance.js` (`activeKcalAverage`), `ui/screens/today.js`, `more-food.js`, `welcome.js`, `ui/options.js`. |
+| 2026-12-14 | Search always offers a way to log | A breakfast item could not be found or quick-added. (1) Every search now ends with a card: Quick add "<typed words>" (name prefilled), plus Estimate it (opens Describe with the words and looks them up) and Create food when numbers are on. Before, a fallback only showed when all three sources came back empty and the packaged search had finished. (2) Quick add with numbers on keeps the typed name, shows errors inside the sheet instead of a toast, and has "Estimate it from the name" for when no numbers are to hand. (3) Common-food search drops filler words (with, and, a, slice…), folds spellings (omelette, yoghurt, donut, porridge) and, when strict matching finds fewer than 3, adds loose matches spread across the words, so "bagel with cream cheese" or "avocado toast" find their parts. `data/foods.js` (`queryTokens`, `looseMatch`), `ui/screens/add.js`, `ui/food-sheet.js`, `ui/describe-sheet.js` (`text` option). |
+| 2026-12-14 | Brand searches find the product | A brand search ("Ben & Jerry’s phish food non-dairy") found nothing in Search and Describe logged brown rice and a vanilla shake. Causes: Open Food Facts' search needs every word and reads Lucene syntax ("-dairy" = NOT dairy; brand words are not in the product name), the iPhone's curly apostrophe split "Jerry’s" into "jerry" + "s", and Describe split on "&". Fixes: (1) `data/packaged.js` cleans the query (no symbols, no possessive s, no filler or amounts), asks OFF for all the words and, if that finds under 10, also for any of them (`a OR b`), then ranks by how many typed words the name + brand cover. Search goes to OFF directly first (the Worker's `/search` times out from Cloudflare), Worker as fallback, results cached on the device for 7 days (`core/api.js`). (2) The Add screen shows Packaged foods above Common foods when a product covers more of the words. (3) Describe keeps "X & Y's" and "M&M" together, marks a match "sure" only when every word is in the food (`sureMatch`), looks unsure items up in packaged foods (`improveWithPackaged`, needs 60% cover), and otherwise offers "Log as typed" instead of a wrong food; packaged picks also offer "Not it? Log as typed". (4) Quick add with numbers on and a name but no numbers now offers "Look it up" or "Add by name only" instead of an error. Tests: `packaged-search.test.mjs`. Worker search could use the same query cleaning at its next deploy. |
+| 2026-12-14 | Food in your language; "Ben and Jerry's non dairy phish food" | (A) Food search now only returns results in the user's language. `data/language.js`: `prefs.foodLanguage` (null = the device's language, else en, es, fr, de, it, pt, nl), asked in setup (food step) and More → How you track → Food search (`ui/food-language.js`). Open Food Facts searches send `langs=<lc>` and fetch `lang,lc,product_name_<lc>`; a product counts only with a name in that language (`nameIn`), and the name is also read, because OFF files many products under the wrong language ("Ben et Jerry" and "Ben en Jerry's chocola" were marked English): a name with another language's marker word and none of its own is dropped (`nameFits`, word lists kept clear of words English food names share, like "de", "con", "latte"). Own foods always show; the common-foods list is English; a scanned barcode always shows, in the language's name when there is one. Worker `/search?lang=` does the same from API 2.4.0 (shares `data/language.js`; needs `wrangler deploy`); until then the app filters the Worker's names with `nameFits`. (B) His exact phrase still failed on his phone. Causes: (1) Describe split on "and", so "Ben and Jerry's …" became "ben" and "jerry's non dairy phish food"; now "X and Y's" and "ben and jerrys" stay one food (`engine/describe.js`). (2) The search list's tail query was "non dairy" (two common words), and the any-word search ranked hundreds of "Ben & Jerry's" products above the seven named "Phish Food"; `offQueries` now also asks for each uncommon word alone ("phish" finds all seven) and drops the common-word tail. (3) "jerrys" and "nondairy" matched nothing in OFF: `words()` drops a possessive s typed without the apostrophe (…ys, plus a list like mcdonalds, kelloggs) and splits joined words (nondairy, glutenfree…). (4) A repeated search came from the device cache without its "Found, but without label numbers" row: the cache (now `pd-packaged-cache-v3`) keeps those products too. (5) Describe now prefers the exact product found without label numbers over a near miss with numbers (the non-dairy pint is not the dairy one) and offers "Add from label". The non-dairy Phish Food pint has no label numbers in Open Food Facts, so it is added from the label once; USDA FoodData Central branded foods would fill such gaps but need an api.data.gov key (the owner's to get) stored as a Worker secret. Tests: `language.test.mjs`, `packaged-search.test.mjs`. |
+| 2026-12-14 | No measuring when numbers are off | Quick add, search, recent, saved foods, barcode, Describe, Photo and meal ideas all log by name with Small, Regular or Large while numbers are off (eating-safety mode, under 18, health check unanswered, or the habits and hand-portion levels). One switch, `fmt.numbersShown`, now drives Today, Add, the food sheet, Describe, the planner, the weekly review, Progress and More → Saved foods (rule J15). Create food and recipes appear only while numbers are on. Fixes the report that Quick add still asked for amounts after the health check. Tests in `tests/portion-daily/no-numbers.test.mjs`. |
+| 2026-12-14 | Specific meal ideas, no repeats | Plate ideas now name exact foods with cup, ounce, tablespoon or slice amounts, in 14 breakfasts, 19 lunches and dinners and 12 snacks (`engine/plates.js`, rule J14). Each food has swaps for common food rules, so a gluten-free or vegan diary still gets a breakfast. `dayPlates` picks the whole day together: nothing repeats within a day, the set changes every day, and Another idea changes only its own meal (`ui/plate-idea.js`). A meal with no idea that fits says why and links to Food rules. Fixes the report of the same pasta at lunch and dinner and an empty breakfast. |
+| 2026-12-14 | v2.1.0: holidays, the shape of the week, a wider coach, the diary's own tools | (1) **Holiday at maintenance** (B7): More → Goal → "Holiday or time away" takes two dates (up to 28 days); the plan holds at maintenance, resumes the interrupted phase the day after, and checks in 14 days later. (2) **Shape of your week** (I1, G5): Even days, Higher days (1 to 3 days, up to 15% of the week moved, weekly average unchanged) or Refeed days (2 days at maintenance, trained users in a loss phase); every day stays above the floor and inside the daily deficit limits; Today shows the day's own figure and a tag; setup asks it too (`engine/week.js`). (3) **Coach**: 58 intents (was 49), 99.5% held-out; it now answers holidays and occasions, good news, illness, snacking, "what did I eat yesterday", other people's comments, "am I eating enough", how-to questions, higher days, exercise calories, keto and fasting (explained, never recommended), variety and a change of goal. (4) **Diary**: Nutrition report on Progress (7 or 30 days, J16), a note on each day (J17), one-tap copy of the day before. (5) The browser check was brought back in line with the app (29 checks) and an under-18 lock explains itself on Today again. 383 unit tests. No Worker change. |
+
+## Where it stood (2026-12-05)
+
+| Area | State |
+|---|---|
+| Food diary: search, barcode, quick add, own foods, favorites, food rules, water | Built, tested in Chrome |
+| Setup: goal, body, health check, tracking level, motivation, meals | Built |
+| Safety engine (rules D, S, version 1.2 of the evidence base) | Built, strict defaults |
+| Targets, adaptive energy estimate, weight trend | Built |
+| Phases (baseline, loss, breaks, maintenance), weekly review, daily keeper | Built |
+| Meal planner from the user's own foods | Built |
+| Habits | Built |
+| Coach: safety gate, trained intent model, brain, templates, chat, cloud voice (on by default since Dec 13 2026, off switch in More → Coach) | Built |
+| Backup by device code, export, erase | Built |
+| Motivation mix: what the user said keeps them going sets the order of opt-in features and what the coach leads with | Built (`engine/motivation.js`, More → Your motivation) |
+| Social: a partner or a team of up to five, weekly counts of things done only | Built (More → Community, on the live API) |
+| Fiscal: a pledge on showing up (never on weight), 8 to 16 weeks, capped at about US$3 a day; the app keeps the tally and never touches money | Built (`engine/money.js`, More → Pledge) |
+| Self: the user's own reasons, brought back by the coach after a hard day and at the top of the brief | Built |
+| Lessons (More → Learn) | Removed Dec 13 2026 at the owner's ask; `state.lessons` is kept so old diaries load |
+| Recipe builder: ingredients, servings, cooked weight | Built (More → My foods and meals) |
+| Weighing settings: how often, trend only | Built (More → How you track) |
+| Skill ladder (step up or down between tracking levels) | Done 2026-12-12: `engine/ladder.js` suggests a change (J2, J6, H5); the user accepts or snoozes it |
+| Common-foods table | Done 2026-12-12: 7,493 foods (SR Legacy plus FDC Foundation foods, one row per name) built with `build_foods.mjs --sources`. Fiber, sugar, saturated fat and sodium are present for the 3,783 foods the API pages covered; the rest carry energy and macronutrients only |
+
+## Decisions the owner needs to make
+
+| Decision | What was done meanwhile |
+|---|---|
+| Strict safety defaults: no deficit under BMI 20, a block at 75 and over, a caution group for ages 18 to 24 | Implemented as written in `SCIENCE.md` v1.2 |
+| A chat message stating an age under 18 locks targets permanently; disclosed purging switches the numbers off | Implemented (rules N10, N11). Questions are not treated as disclosures, and a misunderstanding about purging, pregnancy or a symptom can be corrected in More → Health check. The under-18 lock cannot be undone in the app |
+| The fixed safety texts have not been read by a clinician | Shipped as written; `js/coach/gate.js` and `js/engine/safety.js` hold all of them |
+| Legal review: age, health data, the wording of health claims, stakes | Not done. Stakes are not built |
+| Real-money stakes held by the app | Not built, and not planned: pledges are kept by the user, the app only tallies. Holding users' money would need legal and payment work |
+| How to get the branded and survey foods | See "Food table: how it is built now"; a free api.data.gov key would let the build script fetch them |
+
+## Food table: how it is built now
+
+- `node tools/portion-daily/build_foods.mjs --sources` builds
+  `foods-generic.json` from two committed files in `tools/portion-daily/sources/`:
+  `fdc-sr-legacy-foundation-flat.json` (7,928 foods, energy and macronutrients,
+  moved here from v0.1's `foods-usda.json`) and `fdc-extra-nutrients.json`
+  (fiber, sugar, saturated fat, sodium, alcohol for 3,783 foods, kept from the
+  2026-12-04 API pages). No network needed.
+- Then run `node tools/portion-daily/build_precache.mjs` so the service worker
+  caches the new table.
+- To fill the missing fiber and sodium values, the full SR Legacy download from
+  fdc.nal.usda.gov (public domain) is the cleanest source. It was not reachable
+  from the build machine on 2026-12-12; the old page mode
+  (`build_foods.mjs <folder of list-*.json pages>`) still works.
+
+## On a branch, not merged
+
+- **Safety-gate hardening**: branch `wip/portion-daily-gate-hardening`. It
+  folds lookalike letters, spaced-out words and common misspellings before the
+  gate matches, and reads the language check before folding. It is not merged:
+  four gate and chat tests fail on it, and its commit message lists each cause
+  (a week count not grouped, a dropped disclosure pattern, a dropped symptom
+  pattern, questions setting flags, emergencies still setting screens). Fix
+  them by comparing each pattern with the one it replaces on `main`
+  (`js/coach/gate.js`), not by adding new ones. Merge only with the full
+  suite green and the browser check passing.
+
+## Next, in order
+
+Read this first if you are picking the work up (Muse or any other agent):
+`docs/portion-daily/ARCHITECTURE.md` has the rules and the commands, and a
+merge to `main` is the release. Everything below can be done from a remote
+checkout except `wrangler deploy` for the Worker.
+
+0. Ideas that came out of the v2.1 work, smallest first:
+   - Waist measurement: `weights[].waistCm` is in the schema and the CSV
+     export, with no screen. Add it to the weigh-in sheet and use it for the
+     G9 trigger.
+   - Report: a 90-day span and a CSV of the report; fiber per 1,000 kcal is
+     already computed (`fiberPer1000`) and not shown.
+   - Coach: `recap` reads back one day or the last 7; let it take a named
+     weekday ("what did I eat on Tuesday"). `how_to` topics live in one table
+     (`HOW_TO` in `coach/brain.js`): add a row when a feature is added.
+   - Holiday: more than one planned holiday at a time (today: one), and a
+     reminder the day before it starts.
+   - Shape of the week: a per-weekday amount (today: one amount for all
+     higher days).
+
+1. Build the vitamin data (`extract_micros.mjs`, needs the USDA CSV download) to turn on the Micronutrients level. Per-weekday meal times and a longest-gap rule.
+2. Community: invitations by link, a weekly digest. Leaderboards are allowed
+   by the evidence only on process counts and only opt-in; none are built.
+3. Region-specific help resources; languages other than English (the coach
+   refuses non-Latin scripts for now rather than guess).
+4. A clinician's review of every fixed text, and a regular review of gate
+   triggers (rule N20 asks for one; nothing is collected off the device today,
+   so that review needs a design first).
+
+## Other ways this could go (not chosen, and why)
+
+| Path | What it would give | Why it was not taken |
+|---|---|---|
+| A large language model as the coach's brain | Freer conversation | Numbers and advice would no longer be traceable to a rule; the owner asked for hard-coded science with a small trained model on top. The cloud voice only re-words text the engine wrote, and is refused on any doubt |
+| Calorie banking ("save up" for an event) | Popular in other apps | F11 and N13 rule out compensation; the flex week moves energy inside fixed limits and is never offered for that purpose |
+| Fasting or eating-window plans | Requested often | S13: the engine never generates a fasting day or a window under 8 hours. The coach explains the evidence and leaves meal times to the user |
+| Public leaderboards, weight shared with partners | Stronger social pull | K rules allow process counts only, opt-in; partners see that someone logged, never what or how much |
+| Real money movement for pledges | A harder commitment | Legal and safety cost; `engine/money.js` keeps a tally and never moves money |
+| A native app | Health-app data, background alarms | The PWA installs from the browser and needs no store review; revisit if watch data becomes a must |
+
+## Known limits
+
+- The coach understands English only.
+- The intent model was trained on about 4,600 sentences written for it, not
+  on real conversations. Add real misunderstandings to
+  `tools/portion-daily/nlu-corpus.mjs`.
+- The cloud voice depends on Workers AI models that change; if both models
+  fail, the app's own wording is shown (that is the design).
+- Account sync sends the whole diary as one JSON document (up to about
+  1.9 MB). A very large diary is refused with a message to use a backup file;
+  compressing the document is the next step if that happens.
+- The weekly review needs four weigh-ins a week and 80 % logged days before
+  it will lower calories; people who log less get advice to log more.

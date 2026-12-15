@@ -42,7 +42,7 @@ test('every empty meal on Today shows a coach pick, and a meal with food links t
 
 test('the Add screen leads with coach picks for the chosen meal and repaints when the meal changes', () => {
   const add = src('ui/screens/add.js');
-  assert.match(add, /nodes\.push\(mealIdeasCard\(ctx, date, ui\.meal\)\)/);
+  assert.match(add, /nodes\.push\(mealIdeasCard\(ctx, date, ui\.meal, done\)\)/);
   assert.match(add, /ui\.meal = e\.target\.value; paint\(\);/);
 });
 

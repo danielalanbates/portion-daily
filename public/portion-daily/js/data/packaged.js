@@ -134,7 +134,7 @@ export function rankPackaged(foods, query) {
     .map((f, i) => {
       const nameWords = words(f.name);
       const own = q.filter((w) => !common.has(w) && covers(nameWords, w)).length;
-      return { f, i, c: coverage(f, q), own, ord: orderScore(words(`${f.brand || ''} ${f.name || ''}`), q), src: f.source === 'fdc' ? 0 : 1, len: nameWords.length };
+      return { f, i, c: coverage(f, q), own, ord: orderScore(words(`${f.brand || ''} ${f.name || ''}`), q), src: f.source === 'fdc' || f.source === 'checked' ? 0 : 1, len: nameWords.length };
     })
     .sort((a, b) => (b.c - a.c) || (a.src - b.src) || (b.own - a.own) || (b.ord - a.ord) || (a.len - b.len) || (a.i - b.i))
     .map((x) => x.f);

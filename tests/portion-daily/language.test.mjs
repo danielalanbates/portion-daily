@@ -89,6 +89,9 @@ test('the search asks for names in the chosen language', async () => {
     api.setFoodLanguage('es');
     const list = await api.searchPackaged('zz helado vainilla');
     assert.deepEqual(list.map((f) => f.name), ['Helado de vainilla']);
-    assert.ok(urls.every((u) => u.includes('langs=es') && u.includes('product_name_es')));
+    // The verified-foods table is asked too (rules Q1–Q8); it has no language of its own, so the name filter does that part.
+    const checked = urls.filter((u) => u.includes('/foods/checked'));
+    assert.equal(checked.length, 1);
+    assert.ok(urls.filter((u) => !u.includes('/foods/checked')).every((u) => u.includes('langs=es') && u.includes('product_name_es')));
   } finally { globalThis.fetch = real; api.setFoodLanguage('en'); }
 });

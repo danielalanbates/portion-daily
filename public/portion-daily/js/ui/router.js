@@ -87,16 +87,35 @@ export function refresh({ force = false } = {}) {
   if (!current || !main) return;
   if (!force && typingInside(main)) { pendingRefresh = true; return; }
   pendingRefresh = false;
-  const y = window.scrollY;
+  // <main> is the part that scrolls (styles.css, "app frame").
+  const y = main.scrollTop;
   paint();
-  window.scrollTo(0, y);
+  main.scrollTop = y;
 }
 
 function text(value, params) {
   return typeof value === 'function' ? value(params, ctx) : value || '';
 }
 
+// Emptying <main> takes the focused field with it, and a field that loses
+// focus can fire its change handler, which updates the diary and asks for
+// another paint in the middle of this one ("The node to be removed is no
+// longer a child of this node", seen in the live check on Dec 15 2026). A
+// paint asked for while one is running waits, and runs once it has finished.
+let painting = false;
+let paintAgain = false;
 function paint() {
+  if (painting) { paintAgain = true; return; }
+  painting = true;
+  try {
+    paintNow();
+  } finally {
+    painting = false;
+  }
+  if (paintAgain) { paintAgain = false; paint(); }
+}
+
+function paintNow() {
   const { route, params, query } = current;
   const screen = route.screen;
   const main = document.getElementById('main');
@@ -171,9 +190,8 @@ function render(isNavigation) {
   if (isNavigation) closeAllSheets();
   paint();
   if (isNavigation && !sameScreen) {
-    window.scrollTo(0, 0);
     const main = document.getElementById('main');
-    if (main) main.focus({ preventScroll: true });
+    if (main) { main.scrollTop = 0; main.focus({ preventScroll: true }); }
   }
 }
 

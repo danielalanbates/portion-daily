@@ -617,7 +617,8 @@ function go(ctx, delta) {
   ui.error = '';
   ui.step = Math.min(STEPS.length - 1, Math.max(0, ui.step + delta));
   ctx.refresh({ force: true });
-  window.scrollTo(0, 0);
+  const main = document.getElementById('main');   // the part of the page that scrolls
+  if (main) main.scrollTop = 0;
 }
 
 function skipAll(ctx) {

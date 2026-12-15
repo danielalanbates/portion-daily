@@ -365,8 +365,10 @@ OFF_HIT = {
 BRAND_FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "brand-assets")
 
 
-def mock_api(s, results=None, product=None, brands=False):
+def mock_api(s, results=None, product=None, brands=False, checked=None, submit=None, sent=None):
     """Answer the food API from the test, so checks do not depend on the network.
+    checked: the verified foods the server holds (found by words and by barcode); submit: the
+    answer to a food offered to everyone; sent: a list that collects what the app posted.
     brands=True serves the small invented label index in tests/portion-daily/fixtures/brand-assets
     (built by fixtures/make_brand_fixture.mjs); otherwise the app is told there is no label index."""
     import json as _json
@@ -385,7 +387,18 @@ def mock_api(s, results=None, product=None, brands=False):
                 # No index (or no word that starts like this): an empty answer, as the server gives.
                 route.fulfill(status=200, content_type="application/json", body="{}", headers=cors)
             return
-        if "/search" in url:
+        if "/foods/submit" in url:
+            if sent is not None:
+                sent.append(_json.loads(route.request.post_data or "{}"))
+            body = submit or {"state": "pending", "reason": "Waiting for a reviewer.", "food": None}
+        elif "/foods/mine" in url:
+            body = {"items": []}
+        elif "/foods/checked/" in url:
+            code = url.split("/foods/checked/")[1].split("?")[0].lstrip("0")
+            body = {"food": next((f for f in (checked or []) if f["code"].lstrip("0") == code), None)}
+        elif "/foods/checked" in url:
+            body = {"results": checked or []}
+        elif "/search" in url:
             body = {"results": results if results is not None else [OFF_HIT]}
         elif "/barcode/" in url:
             body = {"product": product}
@@ -412,6 +425,21 @@ def today_totals(s):
     )
 
 
+def back_on_meal(page, then_add=True):
+    """After an add the app returns to the day, with the meal the food went into marked and in view; go back to Add when asked."""
+    page.locator('[data-screen="today"]').wait_for(timeout=3000)
+    card = page.locator('section[data-meal].is-fresh')
+    card.wait_for(timeout=3000)
+    box = card.bounding_box()
+    view = page.evaluate("() => { const m = document.getElementById('main').getBoundingClientRect(); return [m.top, m.bottom]; }")
+    assert box and box["y"] < view[1] and box["y"] + box["height"] > view[0], (box, view)
+    meal = card.get_attribute("data-meal")
+    if then_add:
+        page.locator('#tabbar [data-tab="add"]').click()
+        page.get_by_label("Search foods").wait_for(timeout=3000)
+    return meal
+
+
 def check_log_food_three_ways(s):
     mock_api(s)
     page = s.open()
@@ -424,6 +452,9 @@ def check_log_food_three_ways(s):
     page.get_by_label("Protein (g)").fill("35")
     click(page, "Add", exact=True)
     assert today_totals(s) == {"n": 1, "kcal": 650, "names": ["Cafe lunch"], "meals": today_totals(s)["meals"]}
+    # the app goes back to the day, at the meal the food went into
+    meal = back_on_meal(page)
+    assert today_totals(s)["meals"] == [meal], (today_totals(s), meal)
     # 2) create a food per serving, then log two servings
     click(page, "Create")
     page.get_by_label("Name", exact=True).fill("Home granola")
@@ -438,6 +469,7 @@ def check_log_food_three_ways(s):
     click(page, "Add", exact=True)
     t = today_totals(s)
     assert t["n"] == 2 and t["kcal"] == 650 + 440, t
+    back_on_meal(page)
     # 3) search: the packaged result comes from the (mocked) API
     page.get_by_label("Search foods").fill("oat bar")
     page.get_by_role("button", name="Test Oat Bar").wait_for(timeout=5000)
@@ -449,11 +481,25 @@ def check_log_food_three_ways(s):
     t = today_totals(s)
     assert t["n"] == 3 and t["kcal"] == 650 + 440 + 200, t
     # the Today screen shows it all
-    page.locator('#tabbar [data-tab="today"]').click()
+    back_on_meal(page, then_add=False)
     page.get_by_text("Home granola").first.wait_for(timeout=3000)
     page.get_by_role("img", name="1,290 kcal eaten of").wait_for(timeout=3000)
     s.shot("today-logged")
     # edit an amount, then delete with undo
+    # a food logged by the count is edited by the count (rule J21), and can switch to weight
+    page.get_by_role("button", name="Edit Home granola").click()
+    assert page.get_by_label("Amount", exact=True).input_value() == "2"
+    assert page.get_by_label("Unit").evaluate("el => el.options[el.selectedIndex].text") == "serving"
+    page.get_by_label("Amount", exact=True).fill("1")
+    click(page, "Save")
+    assert today_totals(s)["kcal"] == 650 + 220 + 200
+    assert page.evaluate("() => Object.values(window.portionDaily.state.days).flatMap(d => d.entries).filter(e => e.name === 'Home granola').map(e => [e.grams, e.qty, e.portionLabel])") == [[50, 1, "1 serving"]]
+    page.get_by_role("button", name="Edit Home granola").click()
+    page.get_by_label("Unit").select_option("mass")
+    assert page.get_by_label("Amount", exact=True).input_value() == "50"
+    page.get_by_label("Amount", exact=True).fill("100")
+    click(page, "Save")
+    assert today_totals(s)["kcal"] == 650 + 440 + 200
     page.get_by_role("button", name="Edit Home granola").click()
     page.get_by_label("Amount (g)").fill("50")
     click(page, "Save")
@@ -486,12 +532,15 @@ def check_brand_foods_search_and_barcode(s):
     sheet = page.get_by_role("dialog", name="Oat Rings")
     sheet.wait_for(timeout=3000)
     assert page.get_by_label("Unit").evaluate("el => el.options[el.selectedIndex].text") == "1 cup (28 g)"
-    assert sheet.locator("[data-source='fdc']").inner_text().startswith("Numbers from the manufacturer's label")
+    note = sheet.locator("[data-source='fdc']")
+    assert note.get_attribute("data-verified") == "true" and note.inner_text().strip().startswith("Verified: the manufacturer's own label, as filed with USDA."), note.inner_text()
+    assert row.first.locator(".verified").count() == 1
     s.shot("brand-sheet")
     click(page, "Add", exact=True)
     t = today_totals(s)
     assert t["n"] == 1 and t["kcal"] == 100 and t["names"] == ["Oat Rings"], t
     assert page.evaluate("() => Object.values(window.portionDaily.state.days).flatMap(d => d.entries).map(e => [e.foodId, e.source, e.brand])") == [["fdc:9000079", "fdc", "Northfield Oats"]]
+    back_on_meal(page)
     # word order: "chocolate milk" is the drink, "milk chocolate" the bar
     page.get_by_label("Search foods").fill("chocolate milk")
     page.get_by_role("button", name="Chocolate Milk Brightside").first.wait_for(timeout=5000)
@@ -507,6 +556,133 @@ def check_brand_foods_search_and_barcode(s):
     click(page, "Add", exact=True)
     t = today_totals(s)
     assert t["n"] == 2 and t["kcal"] == 100 + 214, t
+
+
+CHECKED_HIT = {
+    "id": "off:3017620422003", "code": "3017620422003", "name": "Test Hazel Spread", "brand": "Testco", "source": "checked",
+    "check": {"method": "label-photo", "on": "2026-12-15"},
+    "per100": {"kcal": 539, "protein": 6.3, "fat": 30.9, "carbs": 57.5, "fiber": None, "sugar": 56.3, "satFat": 10.6, "sodiumMg": 41, "alcohol": None},
+    "portions": [{"label": "1 tbsp (15 g)", "grams": 15}], "liquid": False, "ingredients": "sugar, palm oil, hazelnuts", "categories": "spreads", "image": None,
+}
+# The same product as Open Food Facts has it (volunteer-entered, other numbers), and one more with a real barcode.
+OFF_TWIN = {**CHECKED_HIT, "id": "off:3017620422003", "source": "off", "name": "Test hazel spread 400g", "per100": {**CHECKED_HIT["per100"], "kcal": 500}}
+OFF_REAL = {**OFF_HIT, "id": "off:0016000275270", "code": "0016000275270", "name": "Test Spread Bar"}
+
+
+def check_verified_mark(s):
+    """Every food says whether its numbers are verified (owner, Dec 15 2026): USDA data and reviewed foods carry
+    the check, volunteer-entered ones do not, and an unverified packaged food can be sent to be checked."""
+    sent = []
+    approved = {**OFF_REAL, "id": "off:16000275270", "code": "16000275270", "source": "checked", "check": {"method": "label-photo", "on": "2026-12-15"}}
+    mock_api(s, results=[OFF_TWIN, OFF_REAL], checked=[CHECKED_HIT], submit={"state": "approved", "method": "label-photo", "reason": "", "food": approved}, sent=sent)
+    page = s.open()
+    run_setup(s)
+    page.locator('#tabbar [data-tab="add"]').click()
+    page.get_by_label("Search foods").fill("test spread")
+    page.get_by_role("button", name="Test Hazel Spread Testco").first.wait_for(timeout=5000)
+    page.get_by_role("button", name="Test Spread Bar").first.wait_for(timeout=5000)
+    rows = page.evaluate("""() => [...document.querySelectorAll('main .list-row')].filter(r => r.querySelector('.list-title')).map(r =>
+        [r.querySelector('.name-text, .list-title').textContent, !!r.querySelector('.verified'), !!r.querySelector('.sr-only')])""")
+    names = [r[0] for r in rows]
+    # the reviewed food is there once, with the mark; its volunteer-entered twin (same barcode) is gone
+    assert names.count("Test Hazel Spread") == 1 and "Test hazel spread 400g" not in names, names
+    assert [r for r in rows if r[0] == "Test Hazel Spread"][0][1:] == [True, True], rows
+    assert [r for r in rows if r[0] == "Test Spread Bar"][0][1:] == [False, False], rows
+    s.shot("verified-search")
+    # a reviewed food says what it was checked against
+    page.get_by_role("button", name="Test Hazel Spread Testco").first.click()
+    sheet = page.get_by_role("dialog", name="Test Hazel Spread")
+    sheet.wait_for(timeout=3000)
+    note = sheet.locator("[data-verified]")
+    assert note.get_attribute("data-verified") == "true" and note.get_attribute("data-source") == "checked"
+    assert note.inner_text().strip().startswith("Verified: checked against a photo of the nutrition label on 2026-12-15."), note.inner_text()
+    assert sheet.get_by_role("button", name="Offer it to everyone").count() == 0 and sheet.get_by_role("button", name="Check it against your package").count() == 0
+    page.wait_for_timeout(400)
+    s.shot("verified-sheet")
+    click(page, "Cancel", exact=True)
+    # a volunteer-entered food says so, and can be checked against the package
+    page.get_by_role("button", name="Test Spread Bar").first.click()
+    sheet = page.get_by_role("dialog", name="Test Spread Bar")
+    sheet.wait_for(timeout=3000)
+    note = sheet.locator("[data-verified]")
+    assert note.get_attribute("data-verified") == "false" and note.inner_text().strip().startswith("Not verified yet: entered by volunteers at Open Food Facts"), note.inner_text()
+    sheet.get_by_role("button", name="Check it against your package").click()
+    offer = page.get_by_role("dialog", name="Offer this food to everyone")
+    offer.wait_for(timeout=3000)
+    assert "Nothing is added until the numbers have been checked against the label." in offer.inner_text()
+    assert "0016000275270" in offer.inner_text() and "400 kcal" in offer.inner_text()
+    page.wait_for_timeout(400)
+    s.shot("verified-offer")
+    offer.get_by_role("button", name="Send for checking").click()
+    # approved: the sheet comes back with the verified food
+    page.locator("[data-verified='true'][data-source='checked']").wait_for(timeout=5000)
+    assert len(sent) == 1 and sorted(sent[0].keys()) == ["device", "food"], sent
+    assert sorted(sent[0]["food"].keys()) == ["brand", "code", "ingredients", "liquid", "name", "per100", "portions"], sent[0]["food"].keys()
+    assert sent[0]["food"]["code"] == "0016000275270" and sent[0]["food"]["per100"]["kcal"] == 400
+    click(page, "Add", exact=True)
+    back_on_meal(page, then_add=False)
+    # the diary row carries the mark too, and its name for a screen reader says so
+    entry = page.get_by_role("button", name="Edit Test Spread Bar (verified)")
+    entry.wait_for(timeout=3000)
+    assert entry.locator(".verified").count() == 1
+    assert page.evaluate("() => Object.values(window.portionDaily.state.days).flatMap(d => d.entries).map(e => e.source)") == ["checked"]
+    s.shot("verified-diary")
+    # USDA's own data: verified from the start; a food the person made is not
+    page.locator('#tabbar [data-tab="add"]').click()
+    page.get_by_label("Search foods").fill("avocado")
+    first = page.locator("main .list-row").filter(has=page.locator(".list-title")).first
+    first.wait_for(timeout=5000)
+    assert first.locator(".verified").count() == 1
+    first.click()
+    note = page.locator("[role='dialog'] [data-verified]")
+    note.wait_for(timeout=3000)
+    assert note.get_attribute("data-source") == "usda" and note.inner_text().strip().startswith("Verified: USDA FoodData Central"), note.inner_text()
+    click(page, "Cancel", exact=True)
+    # the coach explains the mark
+    page.locator('#tabbar [data-tab="coach"]').click()
+    box = page.locator(".chat-input input")
+    box.wait_for(timeout=3000)
+    box.fill("what does the check mark mean")
+    box.press("Enter")
+    page.get_by_text("means its numbers are verified").first.wait_for(timeout=8000)
+
+
+def check_bottom_menu_stays_put(s):
+    """The page itself never scrolls: <main> does, and the bottom menu is a row under it (owner, Dec 15 2026: "the menu at the bottom of the page floats")."""
+    mock_api(s)
+    page = s.open()
+    run_setup(s)
+    page.locator('#tabbar [data-tab="more"]').click()
+    page.locator('[data-screen="more"], main .card').first.wait_for(timeout=3000)
+    probe = """() => {
+      const bar = document.getElementById('tabbar').getBoundingClientRect();
+      const main = document.getElementById('main');
+      const doc = document.scrollingElement;
+      return { barTop: Math.round(bar.top), barBottom: Math.round(bar.bottom), view: window.innerHeight, winY: window.scrollY,
+        docScrolls: doc.scrollHeight > doc.clientHeight + 1, mainY: main.scrollTop, mainScrolls: main.scrollHeight > main.clientHeight + 1,
+        position: getComputedStyle(document.getElementById('tabbar')).position };
+    }"""
+    before = page.evaluate(probe)
+    assert before["position"] not in ("fixed", "sticky"), before
+    assert before["barBottom"] == before["view"] and not before["docScrolls"] and before["mainScrolls"], before
+    # scroll the way a finger does (wheel events on the content), to the end and part of the way back
+    page.mouse.move(200, 300)
+    for dy in (400, 900, 4000, -300):
+        page.mouse.wheel(0, dy)
+        page.wait_for_timeout(120)
+        now = page.evaluate(probe)
+        assert now["barTop"] == before["barTop"] and now["barBottom"] == before["view"] and now["winY"] == 0, (dy, now)
+    assert page.evaluate(probe)["mainY"] > 0
+    # the last row of the screen can be reached above the menu
+    last = page.locator("main > * >> nth=-1").bounding_box()
+    page.evaluate("() => { const m = document.getElementById('main'); m.scrollTop = m.scrollHeight; }")
+    last = page.evaluate("() => { const all = document.querySelectorAll('main .card'); return Math.round(all[all.length - 1].getBoundingClientRect().bottom); }")
+    assert last <= before["barTop"], (last, before)
+    s.shot("bottom-menu")
+    # a new screen starts at its top
+    page.locator('#tabbar [data-tab="progress"]').click()
+    page.wait_for_timeout(150)
+    assert page.evaluate("() => document.getElementById('main').scrollTop") == 0
 
 
 def check_food_rules_block_logging(s):
@@ -1457,6 +1633,8 @@ CHECKS = [
     (check_setup_rejects_impossible_values, {}),
     (check_log_food_three_ways, {}),
     (check_brand_foods_search_and_barcode, {}),
+    (check_bottom_menu_stays_put, {}),
+    (check_verified_mark, {}),
     (check_body_checkins_by_choice, {}),
     (check_food_rules_block_logging, {}),
     (check_plan_my_day, {}),

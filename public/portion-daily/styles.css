@@ -72,13 +72,20 @@
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* The page itself never scrolls: <main> does (see "app frame"). A bottom menu
+   that is fixed over a scrolling page drifts on phones (the browser's own
+   bars slide in and out, and the page bounces at its ends); as a plain row
+   under a scrolling <main> it has nowhere to go. */
+html, body { height: 100%; }
+html { overscroll-behavior: none; }
 body {
   margin: 0;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font: 1rem/1.45 var(--font);
   -webkit-font-smoothing: antialiased;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 body.sheet-open { overflow: hidden; }
 h1, h2, h3, p, ul, ol { margin: 0; }
@@ -105,24 +112,28 @@ a { color: var(--accent); }
 .num { font-variant-numeric: tabular-nums; }
 
 /* ---------- app frame ---------- */
-.app { max-width: 35rem; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+/* Three rows that fill the screen: the title bar, <main> (the only part that
+   scrolls) and the bottom menu. Content keeps to a 35rem column. */
+.app { --col: 35rem; height: 100%; height: 100dvh; display: flex; flex-direction: column; }
 .top {
-  position: sticky; top: 0; z-index: 20;
+  flex: none; position: relative; z-index: 20; width: 100%; max-width: var(--col); align-self: center;
   display: flex; align-items: center; gap: 0.5rem;
   padding: calc(0.5rem + env(safe-area-inset-top)) var(--pad) 0.5rem;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  background: var(--bg);
 }
 .top-title { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.01em; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-sub { font-size: 0.8125rem; color: var(--muted); font-weight: 500; display: block; letter-spacing: 0; }
 .top-actions { display: flex; align-items: center; gap: 0.25rem; }
-main { flex: 1 1 auto; padding: 0.25rem var(--pad) calc(6.5rem + env(safe-area-inset-bottom)); outline: none; }
+main {
+  flex: 1 1 auto; min-height: 0; outline: none;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  padding: 0.25rem max(var(--pad), calc((100% - var(--col)) / 2 + var(--pad))) 2.25rem;
+}
 main > * + * { margin-top: 0.875rem; }
 
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  flex: none; position: relative; z-index: 30; width: 100%; max-width: var(--col); align-self: center;
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
-  max-width: 35rem; margin: 0 auto;
   padding: 0.375rem 0.5rem calc(0.375rem + env(safe-area-inset-bottom));
   background: var(--surface); border-top: 1px solid var(--line);
 }
@@ -365,7 +376,7 @@ body.sheet-open #toast-root { bottom: auto; top: calc(0.75rem + env(safe-area-in
 .coach-head { align-items: flex-start; }
 .icon-btn-accent { background: var(--accent); color: var(--accent-ink); border-radius: 50%; }
 .icon-btn-accent:disabled { opacity: 0.5; }
-.chat-input { position: sticky; bottom: calc(4.75rem + env(safe-area-inset-bottom)); display: flex; gap: 0.5rem; padding: 0.5rem; border-radius: 1.5rem; background: var(--surface); box-shadow: var(--shadow); }
+.chat-input { position: sticky; bottom: 0; display: flex; gap: 0.5rem; padding: 0.5rem; border-radius: 1.5rem; background: var(--surface); box-shadow: var(--shadow); }
 .chat-input .input { border: 0; background: none; min-height: 2.5rem; }
 .chat-input .input:focus { outline: none; }
 
@@ -409,10 +420,14 @@ body.sheet-open #toast-root { bottom: auto; top: calc(0.75rem + env(safe-area-in
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
 }
 @media (min-width: 36rem) {
+  /* A wide window: <main> still spans it (so the wheel scrolls anywhere and the
+     scrollbar sits at the window's edge); the column is drawn behind the content. */
   body { background: color-mix(in srgb, var(--bg) 85%, var(--line)); }
-  .app { background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
+  main { background: linear-gradient(to right, transparent calc(50% - var(--col) / 2), var(--bg) calc(50% - var(--col) / 2), var(--bg) calc(50% + var(--col) / 2), transparent calc(50% + var(--col) / 2)); }
 }
 @media print {
+  html, body, .app { height: auto; overflow: visible; }
+  main { overflow: visible; }
   .tabbar, .top-actions, #toast-root { display: none; }
   .card { box-shadow: none; border: 1px solid #999; }
 }
@@ -475,6 +490,18 @@ body.sheet-open #toast-root { bottom: auto; top: calc(0.75rem + env(safe-area-in
 .rhythm-time { font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rhythm-row.is-done .rhythm-dot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .rhythm-row.is-done .rhythm-name { color: var(--muted); }
+/* The meal a food was just added to (ui/screens/today.js revealMeal). */
+.card.is-fresh { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The verified mark (SCIENCE.md rules Q1-Q8; ui/verified.js): a small filled
+   check after a food's name, and the line in the food sheet that says what
+   the numbers were checked against. */
+.verified { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.0625rem; height: 1.0625rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.verified .icon { width: 0.75rem; height: 0.75rem; stroke-width: 3; }
+.list-title.has-mark { display: flex; align-items: center; gap: 0.3rem; }
+.list-title.has-mark .name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.verified-note { display: flex; align-items: flex-start; gap: 0.35rem; color: var(--accent); }
+.verified-note .icon { margin-top: 0.15rem; stroke-width: 2.6; }
 .rhythm-row.is-next { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rhythm-row.is-next .rhythm-time { color: var(--accent); font-weight: 600; }
 

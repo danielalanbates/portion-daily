@@ -18,7 +18,7 @@ const API = (typeof location !== 'undefined' && SAME_ORIGIN_HOSTS.has(location.h
 
 const OFF_SEARCH = 'https://search.openfoodfacts.org/search';
 const OFF_PRODUCT = 'https://world.openfoodfacts.org/api/v2/product';
-const OFF_FIELDS = 'code,product_name,product_name_en,brands,nutriments,ingredients_text,categories,serving_size,serving_quantity,serving_quantity_unit,product_quantity_unit';
+const OFF_FIELDS = 'code,product_name,product_name_en,brands,nutriments,ingredients_text,categories,serving_size,serving_quantity,serving_quantity_unit,product_quantity_unit,product_quantity';
 // Text search asks for fewer fields: on Dec 14 2026 search.openfoodfacts.org
 // answered 500 for some queries whenever product_quantity_unit was asked for
 // (e.g. "ben OR jerry OR phish OR food OR non OR dairy"). OFF_SEARCH_MIN is
@@ -105,6 +105,28 @@ export function brandName(brands) {
   return b.replace(/\s+/g, ' ');
 }
 
+/**
+ * A packaged food is a unit: when the database gives the size of the whole
+ * package (a 45 g bar, a 330 ml can) and it is not already the serving, "1
+ * package" is offered as an amount, so the product can be logged by the count
+ * and not only by weight (rule J21). Bulk packs over 1 kg are left out.
+ */
+export function packagePortions(portions, packageSize, unit = 'g', kcal100 = null) {
+  const size = Number(packageSize);
+  if (!(size >= 5 && size <= 1000)) return portions;
+  if (portions.some((p) => Math.abs(p.grams - size) <= Math.max(1, size * 0.03))) return portions;
+  // A food's first portion is the amount the app opens on. With no serving
+  // on record the package would be it, so it is offered only when it could be
+  // one sitting: a 45 g bar or a 330 ml can, not a 400 g jar (v2.5.0).
+  if (!portions.length && !oneSitting(size, kcal100)) return portions;
+  return [...portions, { label: `1 package (${Math.round(size * 10) / 10} ${unit})`, grams: size }];
+}
+
+/** Could a whole package of this size be eaten or drunk at one sitting? At most 600 g or ml and 800 kcal. */
+export function oneSitting(size, kcal100) {
+  return size <= 600 && (!Number.isFinite(kcal100) || (kcal100 * size) / 100 <= 800);
+}
+
 function offToFood(p, { anyLanguage = false } = {}) {
   if (!p) return null;
   const name = nameIn(p, LANG) || (anyLanguage ? String(p.product_name_en || p.product_name || '').trim() : '');
@@ -122,9 +144,10 @@ function offToFood(p, { anyLanguage = false } = {}) {
   if (n(nu['saturated-fat_100g']) !== null) per100.satFat = n(nu['saturated-fat_100g']);
   if (n(nu.sodium_100g) !== null) per100.sodiumMg = Math.round(n(nu.sodium_100g) * 1000);
   const grams = n(p.serving_quantity);
+  const liquidUnit = ['ml', 'l', 'cl'].includes(String(p.serving_quantity_unit || p.product_quantity_unit || '').toLowerCase());
   return {
     id: code ? `off:${code}` : null, code: code || null, name: name.slice(0, 120), brand: brand.slice(0, 60), source: 'off', per100,
-    portions: grams && grams > 0 && grams <= 2000 ? [{ label: String(p.serving_size || `1 serving (${grams} g)`).slice(0, 40), grams }] : [],
+    portions: packagePortions(grams && grams > 0 && grams <= 2000 ? [{ label: String(p.serving_size || `1 serving (${grams} g)`).slice(0, 40), grams }] : [], n(p.product_quantity), liquidUnit ? 'ml' : 'g', kcal),
     liquid: ['ml', 'l', 'cl'].includes(String(p.serving_quantity_unit || p.product_quantity_unit || '').toLowerCase())
       || /\d\s*(ml|cl|l)\b/i.test(String(p.serving_size || '')),
     ingredients: String(p.ingredients_text || '').slice(0, 1500), categories: cats.slice(0, 600),
@@ -141,7 +164,50 @@ function tidy(food) {
     id: food.id || null, code: food.code || null, name: food.name, brand: food.brand || '', source: food.source || 'off', per100,
     portions: Array.isArray(food.portions) ? food.portions : [], liquid: !!food.liquid,
     ingredients: food.ingredients || '', categories: food.categories || '', image: food.image || null,
+    ...(food.source === 'checked' && food.check ? { check: { method: String(food.check.method || ''), on: String(food.check.on || '') } } : {}),
   };
+}
+
+// ---- verified foods (SCIENCE.md rules Q1–Q8; Worker src/checked.js) ----
+
+/** Foods that passed the review, by words. Never throws: an older server or no network is "none". */
+export async function searchChecked(query) {
+  if (String(query || '').trim().length < 3) return [];
+  try {
+    const data = await request(`/foods/checked?q=${encodeURIComponent(String(query).slice(0, 80))}`, { timeout: 4000 });
+    return (data && Array.isArray(data.results) ? data.results : []).map(tidy).filter((f) => f && f.source === 'checked' && nameFits(f.name, LANG));
+  } catch (e) {
+    return [];
+  }
+}
+
+/** The verified food for a barcode, or null. Never throws. */
+export async function lookupChecked(code) {
+  try {
+    const data = await request(`/foods/checked/${String(code).replace(/\D/g, '')}`, { timeout: 4000 });
+    const food = data && data.food ? tidy(data.food) : null;
+    return food && food.source === 'checked' ? food : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Offer a packaged food to everyone. It is checked first and shown to nobody
+ * until it passes: { state: 'approved' | 'pending' | 'rejected', reason, food }.
+ * `photo` is an optional small JPEG data URL of the nutrition label; the
+ * server reads the numbers off it and does not keep it.
+ */
+export function submitFood(deviceId, food, photo = null) {
+  const body = { device: deviceId, food: { name: food.name, brand: food.brand, code: food.code || String(food.id || '').replace(/^off:/, ''), per100: food.per100, portions: food.portions, liquid: !!food.liquid, ingredients: food.ingredients || '' } };
+  if (photo) body.photo = photo;
+  return request('/foods/submit', { method: 'POST', body, timeout: 40000 });
+}
+
+/** What became of the foods this device offered: [{ id, code, name, state, reason, on }]. */
+export async function mySubmissions(deviceId) {
+  const data = await request(`/foods/mine?device=${encodeURIComponent(deviceId)}`, { timeout: 8000 });
+  return data && Array.isArray(data.items) ? data.items : [];
 }
 
 // Packaged results are kept on this device for a week, so the same search
@@ -231,6 +297,8 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
   }
   // The manufacturers' labels are asked at the same time (first page only).
   const fromLabels = page === 1 ? labelSearch(query) : Promise.resolve([]);
+  // So are the foods that passed the app's own review (rules Q1–Q8).
+  const fromChecked = page === 1 ? searchChecked(qs.words.join(' ')) : Promise.resolve([]);
   // Several short searches asked side by side (see offQueries), so one slow
   // or failing request never hides the others' results.
   const bareOnes = [];
@@ -245,7 +313,8 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
   for (let i = 0; i < answers.length; i += 1) if (answers[i].status === 'pending') answers[i] = { status: 'rejected', reason: new ApiError('timeout', 0) };
   // Label products go first, so the label wins when both sources hold a barcode.
   // The label index is a few static files: it has usually answered by now.
-  let list = [...(await soon(fromLabels, 1500, [])), ...answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []))];
+  // A verified food comes before the same barcode from Open Food Facts, so `dedupe` keeps the verified one.
+  let list = [...(await soon(fromLabels, 1500, [])), ...(await soon(fromChecked, 1200, [])), ...answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []))];
   const seenCodes = new Set();
   noLabelSeen.set(qs.words.join(' '), bareOnes
     .map((b) => ({ ...b, cover: coverage(b, qs.words) }))
@@ -270,21 +339,22 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
     }
   }
   const failed = answers.some((a) => a.status === 'rejected');
-  if (!list.length && failed) {
-    list = null;
-    // Open Food Facts unreachable or failing from here: try the app's own server.
+  const offAnswered = answers.some((a) => a.status === 'fulfilled');
+  // Open Food Facts unreachable or failing from here: try the app's own
+  // server. Also when a label or a verified food did match: those come from
+  // elsewhere, and must not hide that Open Food Facts never answered.
+  if (failed && (!list.length || !offAnswered)) {
     try {
       const data = await request(`/search?q=${encodeURIComponent(qs.strict)}&page=${page}&lang=${LANG}`, { timeout });
       // A Worker older than 2.4.0 ignores lang: keep the names that read as this
       // language, and for other languages nothing (it cannot say which language
       // a name is in).
-      if (data && Array.isArray(data.results)) {
-        list = data.results.map(tidy).filter((f) => f && nameFits(f.name, LANG));
-        if (data.lang !== LANG && LANG !== 'en') list = [];
+      if (data && Array.isArray(data.results) && (data.lang === LANG || LANG === 'en')) {
+        list = [...list, ...data.results.map(tidy).filter((f) => f && nameFits(f.name, LANG))];
       }
     } catch (e2) { /* below */ }
     // Nothing answered: say so, rather than "no matches".
-    if (!list || !list.length) {
+    if (!list.length) {
       const why = (answers.find((a) => a.status === 'rejected') || {}).reason || {};
       // A browser cannot tell a server error without CORS headers from no
       // connection, so only call it offline when the device says it is.
@@ -309,6 +379,9 @@ export async function lookupBarcode(code) {
   } catch (e) {
     // fall through to Open Food Facts
   }
+  // Then a food that passed the app's own review for this barcode.
+  const checked = await lookupChecked(c);
+  if (checked) return checked;
   try {
     const data = await request(`/barcode/${c}`);
     if (data && 'product' in data) return tidy(data.product);

@@ -7,6 +7,7 @@ import { loadState, createStore } from './core/store.js';
 import { dayKey } from './core/dates.js';
 import { APP_VERSION } from './core/schema.js';
 import * as api from './core/api.js';
+import { refreshShared } from './ui/verified.js';
 import { foodLanguage } from './data/language.js';
 import { derive, setSafetyFault } from './engine/derive.js';
 import { tick } from './engine/keeper.js';
@@ -149,8 +150,23 @@ async function boot() {
     store.update((s) => { s.meta.betaImport.told = true; }, { silent: true });
   }
 
+  // Foods this person offered to everyone: ask once, quietly, what became of them (ui/verified.js).
+  setTimeout(() => { refreshShared(ctx).then((n) => { if (n) ctx.refresh(); }).catch(() => {}); }, 4000);
+
   // The day rolls over while the app is open: repaint when the tab comes back.
   let shownDay = ctx.today();
+  // The page itself never scrolls (styles.css, "app frame"), but an iPhone
+  // slides the whole page up to show a field above the keyboard and can leave
+  // it there afterwards, with the bottom menu off its edge. Put it back once
+  // no field is being typed in.
+  const repin = () => setTimeout(() => {
+    const a = document.activeElement;
+    const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+    if (!typing && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+  }, 120);
+  document.addEventListener('focusout', repin);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', repin);
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { if (ctx.account.status.signedIn) ctx.account.syncNow(); return; }
     if (ctx.account.status.signedIn) ctx.account.syncNow();

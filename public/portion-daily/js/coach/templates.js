@@ -416,6 +416,7 @@ const T = {
   },
   enoughPlain: (d) => `The app is not showing numbers for you, so the guide is a simple one: regular meals, with a protein food and vegetables or fruit at each, and no long stretches without eating. ${d.nextMeal ? `${d.nextMeal} is next.` : 'Your next meal is the next step.'} If you are worried that you are not eating enough, your doctor or a dietitian is the right person to ask.`,
   howTo: (d) => ({
+    verified: 'A check after a food\'s name means its numbers are verified. USDA\'s own food data and the manufacturers\' labels filed with USDA have it from the start. Anything typed in by a person, your own foods and Open Food Facts entries included, has no check until it has been compared with the product\'s label. To get a packaged food checked, open it and tap "Offer it to everyone" (or "Check it against your package"); a photo of the nutrition label lets the check finish while you wait, and nobody else sees the food until it passes.',
     barcode: 'Tap Add, then Scan, and point the camera at the barcode; you can also type the number under it. If the product is not found, you can create it once and it stays in My foods.',
     photo: 'Tap Add, then Photo, and take a picture of your plate. The app suggests what it sees and you confirm or correct each item before anything is logged. Food photos only.',
     recipe: 'Open More → My foods and meals and choose New recipe. Add the ingredients and the number of servings, and the recipe becomes a food you can log by the serving.',

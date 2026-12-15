@@ -7,13 +7,14 @@ import { h, openSheet, field, banner, toast, icon, segmented } from './dom.js';
 import { SIZES, numbersShown } from './fmt.js';
 import { uid, defaultDay } from '../core/schema.js';
 import { hhmm } from '../core/dates.js';
-import { makeEntry, quickEntry, amountOf, proteinPer100Kcal } from '../engine/nutrition.js';
+import { makeEntry, quickEntry, amountOf, proteinPer100Kcal, defaultPortionIndex } from '../engine/nutrition.js';
 import { checkFood, describeReasons, activeMealRules } from '../engine/rules.js';
 import { gToOz, ozToG, round } from '../engine/units.js';
 import * as fmt from './fmt.js';
 import { microsAvailable, microsTable, loadMicros } from '../data/micros.js';
 import { foodMicros, referenceFor } from '../engine/micros.js';
 import { ageOf } from '../engine/safety.js';
+import { verifiedNote } from './verified.js';
 
 function writableDay(state, date) {
   if (!state.days[date]) state.days[date] = defaultDay();
@@ -43,12 +44,6 @@ export function numbersOn(ctx) {
   return numbersShown(ctx.state, ctx.derived ? ctx.derived().safety : null);
 }
 
-/** Where a packaged food's numbers come from, in one quiet line (null for the user's own and common foods). */
-export function sourceNote(food) {
-  const text = food.source === 'fdc' ? 'Numbers from the manufacturer\'s label (USDA Branded Foods). Recipes change: the package in your hand is the final word.'
-    : food.source === 'off' ? 'Numbers from Open Food Facts, entered by volunteers. Check them against the package.' : null;
-  return text ? h('p', { class: 'small muted', 'data-source': food.source, text }) : null;
-}
 
 /** One line of nutrition for a food: "165 kcal · 31 g protein per 100 g". */
 export function foodLine(state, food) {
@@ -95,7 +90,8 @@ export function openFoodSheet(ctx, food, { meal, date, onDone = null } = {}) {
     { label: unit, grams: 1 },
     ...(useOz ? [{ label: 'oz', grams: ozToG(1) }] : []),
   ];
-  let choice = 0;
+  // A food that comes in units starts on the unit ("1 nugget"), not on an abstract serving (rule J21).
+  let choice = defaultPortionIndex(food.portions);
   let qtyText = '1';
   if (food.lastPortion && food.lastQty) {
     const i = choices.findIndex((c) => c.label === food.lastPortion);
@@ -181,7 +177,7 @@ export function openFoodSheet(ctx, food, { meal, date, onDone = null } = {}) {
       field({ label: 'Meal' }, mealSelect(state, mealName, (m) => { mealName = m; paint(); })),
       preview,
       showMicros ? microLine : null,
-      sourceNote(food)),
+      verifiedNote(ctx, food, { onChecked: (checked) => { sheet.close(); openFoodSheet(ctx, checked, { meal: mealName, date, onDone }); } })),
     actions: [
       { label: 'Cancel', kind: 'secondary', run: (close) => close() },
       { label: 'Add', kind: 'primary', run: (close) => {
@@ -252,7 +248,8 @@ function openPlainFoodSheet(ctx, food, { meal, date, onDone = null } = {}) {
       h('div', { class: 'field' }, h('p', { class: 'field-label', text: 'How much?' }),
         segmented({ label: 'How much', options: SIZES.map((s) => ({ label: s.label, value: s.value })), value: size, onChange: (v) => { size = v; } }),
         h('p', { class: 'field-hint', text: `${hint} A rough guess is fine.` })),
-      field({ label: 'Meal' }, mealSelect(state, mealName, (m) => { mealName = m; paint(); }))),
+      field({ label: 'Meal' }, mealSelect(state, mealName, (m) => { mealName = m; paint(); })),
+      verifiedNote(ctx, food, { onChecked: (checked) => { sheet.close(); openFoodSheet(ctx, checked, { meal: mealName, date, onDone }); } })),
     actions: [
       { label: 'Cancel', kind: 'secondary', run: (close) => close() },
       { label: 'Add', kind: 'primary', run: (close) => {

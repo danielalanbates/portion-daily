@@ -794,6 +794,8 @@ function eatingEnough(env) {
 
 // How to do things in the app. Each row: [topic, pattern, route, button]. The wording lives in templates.js (howTo).
 const HOW_TO = [
+  // The verified mark and offering a food to everyone (SCIENCE.md Q1–Q8). First, so "is this entry correct" is not read as "edit".
+  ['verified', /\b(verif\w*|check ?marks?|green checks?|ticks?|accura\w*|reliable|trust\w*|(share|offer|submit)\w* (a |my |this |the )?(own |custom |new )?(foods?|products?)|(shared|public|main) database|against (the |my )?(label|package))\b/, '/add', 'Open Add', ['Q1', 'Q8']],
   ['reminder', /\b(remind\w*|notifications?|alarms?|nudge|forget\w*|forgot)\b/, '/more/meals', 'Meals'],
   ['barcode', /\b(bar ?codes?|scan\w*|upc|qr)\b/, '/add', 'Open Add'],
   ['bodyCheckin', /\b(waist|tape measure|measurements?|body ?fat|photo check-?ins?|check-?in photos?|(body|progress|physique) (photos?|pictures?|pics?)|(photos?|pictures?) of (my ?self|me|my body))\b/, '/progress', 'Open Progress'],
@@ -819,7 +821,7 @@ function howTo(env, ent, text) {
   const hit = HOW_TO.find(([, re]) => re.test(text));
   const numbers = numbersOn(env);
   if (!hit) return { parts: [fact('howTo', { topic: 'general', numbers }, ['J2', 'N17'])], actions: [nav('/add', 'Open Add'), nav('/more', 'Open More')], chips: ['How do I scan a barcode?', 'How do I save a meal?', 'How do I back up my data?'] };
-  return { parts: [fact('howTo', { topic: hit[0], numbers }, ['J2', 'N17'])], actions: [nav(hit[2], hit[3])], chips: [] };
+  return { parts: [fact('howTo', { topic: hit[0], numbers }, hit[4] || ['J2', 'N17'])], actions: [nav(hit[2], hit[3])], chips: [] };
 }
 
 /** Higher days, refeed days, "calorie cycling": the engine's facts. The coach explains the option; it does not recommend it (I1, G5). */

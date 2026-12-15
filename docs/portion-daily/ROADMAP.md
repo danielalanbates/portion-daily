@@ -50,6 +50,7 @@ change goes live.
 | 2026-12-14 | v2.1.0: holidays, the shape of the week, a wider coach, the diary's own tools | (1) **Holiday at maintenance** (B7): More → Goal → "Holiday or time away" takes two dates (up to 28 days); the plan holds at maintenance, resumes the interrupted phase the day after, and checks in 14 days later. (2) **Shape of your week** (I1, G5): Even days, Higher days (1 to 3 days, up to 15% of the week moved, weekly average unchanged) or Refeed days (2 days at maintenance, trained users in a loss phase); every day stays above the floor and inside the daily deficit limits; Today shows the day's own figure and a tag; setup asks it too (`engine/week.js`). (3) **Coach**: 58 intents (was 49), 99.5% held-out; it now answers holidays and occasions, good news, illness, snacking, "what did I eat yesterday", other people's comments, "am I eating enough", how-to questions, higher days, exercise calories, keto and fasting (explained, never recommended), variety and a change of goal. (4) **Diary**: Nutrition report on Progress (7 or 30 days, J16), a note on each day (J17), one-tap copy of the day before. (5) The browser check was brought back in line with the app (29 checks) and an under-18 lock explains itself on Today again. 383 unit tests. No Worker change. |
 | 2026-12-15 | v2.2.0: the full food table | The on-device table went from 7,493 to 12,887 foods and is now built from USDA's bulk downloads (`build_foods.mjs --bulk`, no key needed): every SR Legacy and Foundation food with all its nutrients, plus the 5,263 survey foods (FNDDS) — dishes as people eat them, including fast food, restaurant food and named chain items ("Big Mac (McDonald's)", "Pizza, cheese", "Pad Thai", "Coffee, Latte"). 12,181 foods now carry USDA's own household portions ("1 piece", "1 small", "1 cup"); fiber is known for 3,424 more of the old foods. Brand names read normally ("McDonald's", "Pizza Hut"). The same build writes the vitamin and mineral table (12,825 foods), which turns on the Micronutrients level (rules V1–V5) |
 | 2026-12-15 | v2.3.0: brand-name foods from the label | 409,551 packaged products sold in the United States, from USDA's Branded Foods (the label as the manufacturer filed it, public domain), searchable by words and found by barcode. Asked side by side with Open Food Facts; the label wins when both hold a product; results follow the typed word order ("chocolate milk" is the drink, "milk chocolate" the bar). Served as static index files from Cloudflare's edge: no database, no server time, nothing stored about the search. The food sheet now says where a packaged food's numbers come from |
+| 2026-12-15 | v2.4.0: body check-ins by choice | The owner's decision: keep weigh-ins, let people log what they want, force nothing. Three optional check-ins beside the scale, each off until chosen (setup's tracking step, or More → How you track → Other check-ins): a **waist** by tape, a **measured body fat** (scan, calipers, scale), and an experimental **photo check-in**. Progress shows waist ÷ height, a body-fat estimate as a range (Relative Fat Mass, ±4 points from a tape, ±6 from photos), and a direction only between like check-ins at least four weeks apart. The photo check-in works from marks the person places on a front and a side photo: the photos never leave the device, no model looks at them, nothing but one ratio is saved, and a new one opens after three weeks. No check-in changes a target. Off for under-18s, in eating-safety mode, in pregnancy and for eight weeks after a birth; no estimate and no photo check-in in the caution and extra-care groups, under BMI 20 and during a pause (S24). The coach explains check-ins, reads back the person's own figures, says it cannot see photos, and answers a message of body dislike with fixed kind text and no figure (60 intents, 99.3% on held-out lines). CSV export of check-ins. 415 unit tests, 31 browser checks. **Honest limit: the hand-marked photo method has not been validated against a tape or a scan.** |
 
 ## Where it stood (2026-12-05)
 
@@ -83,6 +84,8 @@ change goes live.
 | The fixed safety texts have not been read by a clinician | Shipped as written; `js/coach/gate.js` and `js/engine/safety.js` hold all of them |
 | Legal review: age, health data, the wording of health claims, stakes | Not done. Stakes are not built |
 | Real-money stakes held by the app | Not built, and not planned: pledges are kept by the user, the app only tallies. Holding users' money would need legal and payment work |
+| The photo check-in runs on the device from the person's own marks; no photo is sent anywhere (the owner had accepted sending it to Cloudflare for analysis) | Built that way in v2.4.0, labeled experimental, never a target. Say so if the cloud analysis is wanted anyway: see "Other ways" below for what it would take |
+| Rule N13 used to forbid any use of a body photo | Amended (SCIENCE v1.4): adults outside the S24 groups may use the photo check-in; no model looks at the photo; the coach still analyzes food photos only |
 | Current menus of restaurant chains | Not available under an open license (see "Food table: how it is built now"). A paid data license (for example Nutritionix) would be the owner's call; nothing is built for it |
 
 ## Food table: how it is built now
@@ -140,9 +143,12 @@ merge to `main` is the release. Everything below can be done from a remote
 checkout except `wrangler deploy` for the Worker.
 
 0. Ideas that came out of the v2.1 work, smallest first:
-   - Waist measurement: `weights[].waistCm` is in the schema and the CSV
-     export, with no screen. Add it to the weigh-in sheet and use it for the
-     G9 trigger.
+   - Body check-ins (built in v2.4.0): check the hand-marked photo method
+     against a tape on real people (twenty volunteers, both methods the same
+     morning, would give the first honest error figure; until then it stays
+     labeled experimental). A waist field inside the weigh-in sheet was not
+     added: the check-ins live in their own card on purpose, so nobody who
+     only weighs is shown them.
    - Report: a 90-day span and a CSV of the report; fiber per 1,000 kcal is
      already computed (`fiberPer1000`) and not shown.
    - Coach: `recap` reads back one day or the last 7; let it take a named
@@ -172,6 +178,9 @@ checkout except `wrangler deploy` for the Worker.
 | Public leaderboards, weight shared with partners | Stronger social pull | K rules allow process counts only, opt-in; partners see that someone logged, never what or how much |
 | Real money movement for pledges | A harder commitment | Legal and safety cost; `engine/money.js` keeps a tally and never moves money |
 | Brand foods in a database (D1 full-text search) instead of static index files | Fuzzier matching, one request per search | A bulk import passes D1's free limit of 100,000 rows written a day, which blocks every D1 query, account sync included, and each search would spend Worker CPU. Worth revisiting only on a paid Workers plan |
+| A vision model reading a body photo (Cloudflare Workers AI), or automatic outline detection on the device | No marking by hand | The owner accepted sending the photo for analysis; it was still not built. No available model is validated for body fat from a photo, a body photo is the most sensitive thing the app could transmit, and rule N13 keeps models away from pictures of people. The photo check-in (J20) works from the person's own marks on the device and says it is experimental. Revisit only with a validated model and a clinician's view on S24 |
+| A waist or photo result adjusting calories when someone does not weigh | A plan that adapts without a scale | J19: the methods cannot tell a real change from noise within a month, and the plan never lowers a target without a weight trend (S14). The check-ins stay a record |
+| A reminder or streak for check-ins | More check-ins | S24: body checking is spaced, not encouraged |
 | A paid nutrition data license (current restaurant-chain menus) | Chain menus as they are today | Costs money and binds the app to a vendor's terms; the owner's call |
 | A native app | Health-app data, background alarms | The PWA installs from the browser and needs no store review; revisit if watch data becomes a must |
 

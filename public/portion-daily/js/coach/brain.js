@@ -35,6 +35,7 @@ import { isLoggedDay } from '../engine/insights.js';
 import { gramsForItem } from './entities.js';
 import { lead } from '../engine/motivation.js';
 import { tally } from '../engine/money.js';
+import { bodySummary } from '../engine/body.js';
 
 const fact = (key, data = {}, rules = []) => ({ key, data, rules });
 const nav = (to, label) => ({ type: 'nav', to, label });
@@ -636,6 +637,38 @@ function weighFreq(env) {
   return { parts: [fact('weighFreq', { frequency: w.frequency || 'daily', trendOnly: w.display === 'trendOnly' || (!w.display && !!d.safety.caution), minPerWeek: 4 }, ['B2', 'B3', 'K9'])], actions: [nav('/more/tracking', 'Weighing settings')], chips: ['Why did my weight go up?'] };
 }
 
+/**
+ * Body check-ins (rules J19, J20, S24): what the person has logged, or how to
+ * start. The coach never sees a photo and says so when asked to look at one.
+ */
+function bodyCheckin(env) {
+  const { state, d, today } = env;
+  const allow = d.safety.allow;
+  if (allow.bodyCheckins === false) return { parts: [fact('bodyCheckinOff', {}, ['S24'])], actions: [nav('/more/health', 'Health check')], chips: [] };
+  const sum = bodySummary(state, today, allow);
+  const asksPhoto = /\b(photos?|pictures?|pics?|selfies?|camera|images?|look at)\b/.test(String(env.text || '').toLowerCase());
+  const data = {
+    asksPhoto, photoAllowed: allow.bodyPhoto !== false, estimateAllowed: allow.bodyEstimate !== false,
+    on: sum.tracks.waist || sum.tracks.bodyFat || sum.tracks.photo,
+    lead: sum.lead, date: sum.lead === 'tape' ? sum.waist.date : sum.lead === 'photo' ? sum.photo.date : null,
+    whtr: sum.whtr, low: sum.estimate ? sum.estimate.low : null, high: sum.estimate ? sum.estimate.high : null,
+    measuredPct: sum.measured ? sum.measured.pct : null, measuredDate: sum.measured ? sum.measured.date : null,
+    direction: sum.direction ? sum.direction.key : null, since: sum.direction ? sum.direction.from : null,
+    weighingOff: (state.prefs.weighing || {}).frequency === 'off',
+  };
+  const has = data.lead || data.measuredPct !== null;
+  return { parts: [fact('bodyCheckin', data, ['J19', 'J20', 'S24'])], actions: [has || data.on ? nav('/progress', 'Open Progress') : nav('/more/tracking', 'How you track')], chips: ['Why a range?'] };
+}
+
+/**
+ * A message that says the person dislikes their body. No measurement, no
+ * estimate and no comment on appearance are offered in reply (rules N13, S24):
+ * fixed, kind text and where to find support (S23).
+ */
+function bodyImage() {
+  return { parts: [fact('bodyImage', {}, ['N13', 'S23', 'S24'])], actions: [nav('/more/health', 'Where to find support')], chips: ['What should I eat?', 'How am I doing today?'] };
+}
+
 function goalTime(env) {
   const { state, d } = env;
   if (noDeficit(env) && state.goal.type === 'lose') return { parts: [noDeficitFact(env)], actions: [nav('/more/health', 'Health check')], chips: [] };
@@ -763,6 +796,7 @@ function eatingEnough(env) {
 const HOW_TO = [
   ['reminder', /\b(remind\w*|notifications?|alarms?|nudge|forget\w*|forgot)\b/, '/more/meals', 'Meals'],
   ['barcode', /\b(bar ?codes?|scan\w*|upc|qr)\b/, '/add', 'Open Add'],
+  ['bodyCheckin', /\b(waist|tape measure|measurements?|body ?fat|photo check-?ins?|check-?in photos?|(body|progress|physique) (photos?|pictures?|pics?)|(photos?|pictures?) of (my ?self|me|my body))\b/, '/progress', 'Open Progress'],
   ['photo', /\b(photos?|pictures?|camera|snap|image)\b/, '/add', 'Open Add'],
   ['recipe', /\b(recipes?|home ?made|homecooked|home cooked|batch cook\w*|ingredients)\b/, '/more/foods', 'My foods and meals'],
   ['copy', /\b(copy|repeat|duplicate|same (as|thing|meal|breakfast|lunch|dinner)|again)\b/, '/today', 'Open Today'],
@@ -773,7 +807,7 @@ const HOW_TO = [
   ['describe', /\b(describe|type (out )?what i ate|typing|free text|dictat\w*|voice|speak|say what)\b/, '/add', 'Open Add'],
   ['backup', /\b(back ?ups?|export\w*|download\w*|csv|spreadsheet|transfer|new phone|another (phone|device)|other device|sync|restore)\b/, '/more/data', 'Backup and data'],
   ['install', /\b(install|home ?screen|app store|play store|offline|download the app|on my phone)\b/, '/more/about', 'About'],
-  ['weigh', /\b(weigh\w*|weight|scale|waist|body fat)\b/, '/progress', 'Open Progress'],
+  ['weigh', /\b(weigh\w*|weight|scale)\b/, '/progress', 'Open Progress'],
   ['water', /\b(water|drinks?|hydration)\b/, '/today', 'Open Today'],
   ['steps', /\b(steps?|activity|walk\w*|active calories)\b/, '/today', 'Open Today'],
   ['notes', /\b(notes?|journal|diary entry|write (down|about)|reflect\w*)\b/, '/today', 'Open Today'],
@@ -816,7 +850,7 @@ const HANDLERS = {
   review: reviewInfo, consistency: consistencyInfo, maintenance, water, sleep_stress: sleepStress,
   evidence: () => ({ parts: [fact('evidence', {}, ['N5', 'N17'])], actions: [nav('/more/about', 'About and the science')], chips: ['Why is my target what it is?'] }),
   privacy: (env) => ({ parts: [fact('privacy', { cloud: cloudOn(env), backup: !!env.state.prefs.cloudBackup, account: !!env.signedIn }, ['N20', 'N6'])], actions: [nav('/more/data', 'Backup and data')], chips: [] }),
-  settings, diet_myths: myths, weigh_freq: weighFreq, goal_time: goalTime,
+  settings, diet_myths: myths, weigh_freq: weighFreq, body_checkin: bodyCheckin, body_image: bodyImage, goal_time: goalTime,
   occasion, celebrate, unwell: unwellInfo, snacking, recap, support, eating_enough: eatingEnough, how_to: howTo, week_shape: weekShapeInfo,
   other: () => ({ parts: [fact('offTopic', {}, ['N17'])], actions: [], chips: ['How am I doing today?', 'What should I eat?', 'What can you do?'] }),
 };
@@ -829,7 +863,7 @@ export const INTENT_LABELS = {
   review: 'My weekly review', consistency: 'My consistency', maintenance: 'Keeping it off', water: 'Water', sleep_stress: 'Sleep and stress', evidence: 'The evidence', privacy: 'My data',
   settings: 'Changing a setting', diet_myths: 'A diet question', weigh_freq: 'Weighing', goal_time: 'Goals and timing', help: 'What I can do', identity: 'Who I am',
   occasion: 'A holiday or an occasion', celebrate: 'Some good news', unwell: 'Being unwell', snacking: 'Snacking', recap: 'What I ate', support: 'Other people',
-  eating_enough: 'Am I eating enough', how_to: 'How to use the app', week_shape: 'Higher and lower days',
+  eating_enough: 'Am I eating enough', how_to: 'How to use the app', week_shape: 'Higher and lower days', body_checkin: 'Waist, body fat and photo check-ins', body_image: 'How I feel about my body',
 };
 
 /**

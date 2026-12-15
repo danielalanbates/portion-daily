@@ -173,6 +173,7 @@ so the account copy is not pulled straight back.
   prefs: {
     skillLevel: 1,                  // 0..3, see engine/ladder.js
     trackingMode: 'calories',       // 'habits' | 'portions' | 'calories' | 'macros' | 'advanced'
+    body: { waist: false, bodyFat: false, photo: false },   // which check-ins the person chose; only a literal true switches one on
     motivation: { answeredAt: null, scores: { social: 0, fiscal: 0, self: 0, data: 0 }, primary: null, secondary: null },
     coach: { name: 'Coach', tone: 'warm', cloudAI: true, cloudAIChosen: false, checkInWeekday: 1 }, // cloudAI on by default; normalize() keeps it on until cloudAIChosen // tone: 'warm' | 'direct' | 'tough' | 'playful'
     diet: { style: 'balanced', carbPct: null, fatPct: null }, // 'balanced' | 'highProtein' | 'lowCarb' | 'keto' | 'mediterranean' | 'plantBased' | 'custom'
@@ -187,6 +188,7 @@ so the account copy is not pulled straight back.
   foods: { custom: [], favorites: [], recipes: [], savedMeals: [] },
   days: {},                         // 'YYYY-MM-DD' -> Day
   weights: [],                      // { date, kg, waistCm?, bodyFatPct?, note? }, one per day, sorted
+  body: [],                         // { date, waistCm?, bodyFatPct?, photoWhtr? }, one per day, sorted: check-ins by choice (J19, J20). Never read by the engine files that set targets
   journal: [],                      // { id, date, kind: 'reflection' | 'win' | 'lapse' | 'letter', prompt, text }
   habits: { active: [] },           // habit ids from engine/habits.js; completion lives in days[d].habits
   social: { enabled: false, handle: '', emoji: '', code: null, buddies: [], circles: [] },
@@ -234,6 +236,7 @@ Built and tested unless marked "not built yet".
 | `balance.js` | the weekly balance: net calories over target in the last 7 days → higher fiber aim, step goal inside M1, opt-in capped spread; off without numbers, in no-deficit states, ED-safe and the caution group. `derive` exposes `balance` and `dayTargets` (today's working targets); the targets in force are not changed | I K7a M1 |
 | `week.js` | the shape of the week: higher days (I1) and refeed days (G5). `weekShape(...)` returns today's and the low days' figures or null, `shapeOff(...)` says why a shape is not offered, `shapedTargets` gives one weekday's targets; the weekly average is never changed. `derive` exposes `shape`, `highDay`, `holiday` | G5 I1 S5 |
 | `report.js` | the nutrition report (`nutritionReport`: averages over logged days, energy by macro and by meal, the foods behind them) and `notedDays` (the days that carry a note). Describes, never grades | J16 J17 |
+| `body.js` | body check-ins by choice: waist ÷ height, the Relative Fat Mass range, the photo check-in's geometry from the person's own marks (`waistFromMarks`), direction between like check-ins 28+ days apart, `bodySummary` for the card. Nothing here reaches a target; `keeper.js` reads only the tape waist's change for G9 | J19 J20 S24 |
 | `habits.js` | the habit library as if-then plans, progress without streak resets, starter suggestions, hand portions | J |
 | `insights.js` | logged-day test, adherence, consistency by week, weekend drift, recent foods | J L |
 | `rules.js` | dietary rule matching and presets (major allergens, vegetarian, vegan, halal, kosher-style, low-histamine, gluten-free, dairy-free) | S22 |
@@ -259,10 +262,10 @@ the user's text
 ```
 
 - **The trained AI.** `model.json` is a multinomial logistic regression over
-  hashed word and character n-gram features (58 intents, 2,048 buckets, 8-bit
-  weights, about 167 KB). `tools/portion-daily/train_nlu.mjs` trains it from
+  hashed word and character n-gram features (60 intents, 2,048 buckets, 8-bit
+  weights, about 173 KB). `tools/portion-daily/train_nlu.mjs` trains it from
   `tools/portion-daily/nlu-corpus.mjs` with a fixed seed; held-out accuracy is
-  99.5 % and is re-measured by a unit test. Below its confidence threshold, or
+  99.3 % and is re-measured by a unit test. Below its confidence threshold, or
   when most words are unknown to it, the coach asks instead of guessing. To
   teach it something: add lines to the corpus, run the trainer, commit both.
 - **What it can talk about (v2.1).** Besides the plan, targets, logging and the
@@ -349,9 +352,9 @@ Paths are under `/api/portion`. Food results also carry the v1 field names
 ## Tests and checks
 
 ```bash
-node --test tests/portion-daily/*.test.mjs   # 405 tests: engine, keeper, coach (gate, model, brain, chat), schema, worker, site files
+node --test tests/portion-daily/*.test.mjs   # 415 tests: engine, keeper, coach (gate, model, brain, chat), schema, worker, site files
 node tools/portion-daily/serve.mjs 8788      # static server that behaves like Pages for /portion-daily/
-python3 tests/portion-daily/browser_check.py http://127.0.0.1:8788/portion-daily/   # 30 checks in the installed Chrome, headless (--only <name>, --verbose, --timeout <s>, --live)
+python3 tests/portion-daily/browser_check.py http://127.0.0.1:8788/portion-daily/   # 31 checks in the installed Chrome, headless (--only <name>, --verbose, --timeout <s>, --live)
 node tools/portion-daily/train_nlu.mjs --dim 2048   # retrain the coach's intent model after editing the corpus
 node tools/portion-daily/build_precache.mjs  # after ANY change under public/portion-daily/: stamps sw.js (a test fails if stale)
 ```
@@ -390,6 +393,51 @@ deciding which side is wrong.
    run the unit tests there, open a pull request, merge, and
    `gh release create vX.Y.Z` on the mirror. The script copies the app, docs,
    tests and tools and leaves out everything that needs the Worker.
+
+### Body check-ins by choice (Dec 15 2026, v2.4.0)
+
+The owner's decision: keep weigh-ins, let people log what they want, force
+no measurement and no photo. Rules J19, J20 and S24 in `SCIENCE.md`.
+
+- **Where.** `engine/body.js` (all maths), `ui/body.js` (the card on Progress,
+  the waist, body-fat, history and "About these numbers" sheets),
+  `ui/body-photo.js` (the photo check-in), `BODY` in `engine/constants.js`,
+  `BODY_CHECKINS` in `ui/options.js` (the three switches, shown in setup's
+  tracking step and in More → How you track), `exportBodyCSV` in
+  `core/store.js`.
+- **State.** `prefs.body` says which check-ins the person chose (all off by
+  default); `state.body` holds one row a day. Older `weights[].waistCm` and
+  `bodyFatPct` values are read too (`bodyRows`), so nothing is migrated.
+- **Safety keys** (set in `engine/safety.js`, rule S24): `allow.bodyCheckins`
+  (false: no card, no entry, no settings), `allow.bodyEstimate` (false: no
+  body-fat range), `allow.bodyPhoto` (false: no photo check-in). Screens test
+  `=== false`, like the other keys.
+- **The photo check-in sends nothing and keeps nothing.** The photos are drawn
+  on canvases in the page (`photoToCanvas`, at most 1,280 px); the person moves
+  four marks on each; `waistFromMarks` turns the marks into one ratio; the
+  canvases are emptied (`canvas.width = 0`) when the sheet closes. No `fetch`,
+  no storage call and no model exist in `ui/body-photo.js`, and a unit test
+  fails if one is added. The marks are `role="slider"` handles that work by
+  pointer and by arrow keys (Shift for bigger steps), which is also how the
+  browser check drives them.
+- **Not a target, ever.** `body.test.mjs` asserts that the files that set
+  targets (`derive.js`, `energy.js`, `review.js`, `phases.js`) do not read
+  `state.body`, and that adding check-ins leaves every target unchanged. The
+  one bridge is the person's own switch "Use it in my plan" on a measured
+  body fat, which copies it to `profile.bodyFatPct` (rule A2).
+- **Coach.** Intent `body_checkin` (how to start, the person's own latest
+  figures, "I cannot see photos") and intent `body_image` (a message that the
+  person dislikes their body: fixed kind text, no figure, the help list). The
+  `HOW_TO` table has a `bodyCheckin` row for the same questions when they
+  arrive as "how do I…".
+- **Why not a vision model.** The owner allowed sending the photo to
+  Cloudflare for analysis. It was not done: no model on Workers AI is
+  validated for body fat from a photo, a body photo is the most sensitive
+  thing this app could ever transmit, and the wording rule (N13) keeps every
+  model away from pictures of people. The hand-marked method is weaker and
+  says so on the screen; if the owner wants the cloud path anyway, it would be
+  a new Worker route beside `/photo` plus a change to N13 and S24, and the
+  result should still be a range and never a target.
 
 ### Brand-name foods (Dec 15 2026)
 

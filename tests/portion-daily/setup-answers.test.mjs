@@ -53,5 +53,5 @@ test('setup asks every answer that More edits', () => {
   // profile, goal, plan answers go through preview()
   for (const re of [/units\.energy/, /units\.volume/, /profile\.name/, /bodyFatPct/, /profile\.cycle/, /ratePctPerWeek/, /diet\.style/, /trackers/, /plan\.mode/, /waterMl/, /plan\.cycling/]) assert.match(previewFn, re);
   // the rest are written on Start
-  for (const re of [/weighing\.frequency/, /weighing\.display/, /bannedOther/, /dayStartHour/, /theme/, /accent/, /largeText/, /checkInWeekday/, /cloudAI/, /tone/, /mealAlarms/, /motivation/]) assert.match(finish, re);
+  for (const re of [/weighing\.frequency/, /weighing\.display/, /prefs\.body/, /bannedOther/, /dayStartHour/, /theme/, /accent/, /largeText/, /checkInWeekday/, /cloudAI/, /tone/, /mealAlarms/, /motivation/]) assert.match(finish, re);
 });

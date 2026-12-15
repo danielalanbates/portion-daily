@@ -3,7 +3,7 @@
 A free food diary with a coach, for any level of experience: from one habit a day to full macro tracking.
 
 - **Use it:** https://batesai.org/portion-daily (installs to a phone's home screen from the browser)
-- **Version:** 2.3.0 (see [Releases](../../releases))
+- **Version:** 2.4.0 (see [Releases](../../releases))
 - **Contact:** help@batesai.org · https://batesai.org
 - © 2026 Daniel Bates / Bates LLC. All rights reserved. See [LICENSE.md](LICENSE.md): non-commercial use allowed; commercial use needs a license and carries a 10% revenue share.
 
@@ -15,6 +15,7 @@ A free food diary with a coach, for any level of experience: from one habit a da
 | Foods | 12,887 common foods and restaurant dishes with household portions (USDA); 409,551 brand-name products from the manufacturers' labels (USDA Branded Foods), by name or barcode; other packaged foods from Open Food Facts |
 | Tracking levels | Habits only, hand portions, calories and protein, full macros, vitamins and minerals. Switch at any time |
 | Plan | Targets from your own weight trend and food log; phases (baseline, loss, maintenance, gain) with breaks; a weekly review that changes one thing at a time |
+| Check-ins | Weigh-ins are optional. So are a waist by tape, a measured body fat and an experimental photo check-in that works from marks you place yourself: the photos never leave the device and no model looks at them. None of these sets a target |
 | Your week | Even days, higher days or refeed days; a holiday at maintenance for set dates |
 | Coach | A small on-device language model reads the message; every number and every piece of advice comes from written rules tied to published research |
 | What keeps you going | Your own reasons, a partner or small team, a pledge you keep yourself |

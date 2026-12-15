@@ -8,7 +8,7 @@ import { isDayKey } from './dates.js';
 import { cleanFoodLanguage } from '../data/language.js';
 
 export const SCHEMA_VERSION = 2;
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 const LB_PER_KG = 2.2046226218;
 const CM_PER_IN = 2.54;
@@ -102,12 +102,14 @@ export function defaultState(now = new Date()) {
       ui: { theme: 'auto', accent: 'green', homeCards: ['coach', 'targets', 'habits', 'meals', 'water'], dayStartHour: 3, largeText: false },
       reminders: { meals: false, mealAlarms: {}, weighIn: false, review: true }, // mealAlarms: { [meal name]: true }, all off by default (engine/alarms.js)
       weighing: { display: null, frequency: 'daily' }, // display: 'full' | 'trendOnly' | null (null = the default for this user, rule S14); frequency: 'daily' | 'weekly' | 'off'
+      body: { waist: false, bodyFat: false, photo: false }, // other check-ins the person chose (rules J19, J20); all optional, all off until asked for
       cloudBackup: false,
       balance: { spread: false }, // weekly balance (engine/balance.js): spreading extra calories is opt-in (rule I1)
     },
     foods: { custom: [], favorites: [], recipes: [], savedMeals: [] },
     days: {},
     weights: [],
+    body: [],                       // body check-ins, one row a day: { date, waistCm?, bodyFatPct?, photoWhtr? } (rules J19, J20). No photo is ever kept.
     journal: [],
     habits: { active: [] },
     social: { enabled: false, handle: '', emoji: '', code: null, buddies: [], circles: [] },
@@ -224,6 +226,23 @@ function cleanWeights(list) {
     if (pos(w.bodyFatPct) !== null) row.bodyFatPct = Number(w.bodyFatPct);
     if (w.note) row.note = String(w.note).slice(0, 200);
     byDay.set(w.date, row); // the last reading of a day wins
+  }
+  return [...byDay.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/** Body check-ins: one row a day, only values a person could have (rules J19, J20). */
+function cleanBody(list) {
+  const byDay = new Map();
+  for (const b of Array.isArray(list) ? list : []) {
+    if (!isObj(b) || !isDayKey(b.date)) continue;
+    const row = { date: b.date };
+    const waist = pos(b.waistCm);
+    if (waist !== null && waist >= 40 && waist <= 250) row.waistCm = Math.round(waist * 10) / 10;
+    const fat = pos(b.bodyFatPct);
+    if (fat !== null && fat >= 3 && fat <= 70) row.bodyFatPct = Math.round(fat * 10) / 10;
+    const ratio = pos(b.photoWhtr);
+    if (ratio !== null && ratio >= 0.3 && ratio <= 1) row.photoWhtr = Math.round(ratio * 1000) / 1000;
+    if (Object.keys(row).length > 1) byDay.set(b.date, { ...(byDay.get(b.date) || {}), ...row });
   }
   return [...byDay.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
 }
@@ -356,6 +375,9 @@ export function normalize(raw, now = new Date()) {
   }
   s.days = days;
   s.weights = cleanWeights(s.weights);
+  s.body = cleanBody(s.body);
+  if (!isObj(s.prefs.body)) s.prefs.body = {};
+  s.prefs.body = { waist: s.prefs.body.waist === true, bodyFat: s.prefs.body.bodyFat === true, photo: s.prefs.body.photo === true };
   if (!Array.isArray(s.journal)) s.journal = [];
   if (!Array.isArray(s.coachLog)) s.coachLog = [];
   s.coachLog = s.coachLog.slice(-200);

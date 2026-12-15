@@ -22,6 +22,7 @@ import { trendOn, weighInCoverage } from './trend.js';
 import { entryTotals } from './nutrition.js';
 import { keepPledges } from './money.js';
 import { weightOut, round } from './units.js';
+import { bodyRows, waistChangePct } from './body.js';
 
 /** Percent change of the trend over each of the last `weeks` weeks, oldest first; null where there is no trend. */
 export function weeklyRates(series, today, weeks = 4) {
@@ -52,7 +53,10 @@ export function weeklyFacts(state, today, series) {
   const begun = state.goal && state.goal.startDate ? state.goal.startDate : null;
   const counted = adherenceWeeks.filter((_, i) => !begun || addDays(thisWeek, -7 * (2 - i)) >= begun);
   const fatigueWeeks = (state.plan.reviews || []).slice(-3).map((r) => (r && Number.isFinite(r.fatigue) ? r.fatigue : null)).filter((x) => x !== null);
-  return { weeklyRatesPct: rates.filter((r) => r !== null), stableWeeks, adherenceWeeks: counted, fatigueWeeks };
+  // G9: in a gain phase, a tape-measured waist that has grown since the phase began (only for people who log one).
+  const phase = state.plan.phase;
+  const waist = phase && phase.startDate ? waistChangePct(bodyRows(state), phase.startDate, today) : null;
+  return { weeklyRatesPct: rates.filter((r) => r !== null), stableWeeks, adherenceWeeks: counted, fatigueWeeks, waistChangePct: waist };
 }
 
 function alcoholKcal(day) {

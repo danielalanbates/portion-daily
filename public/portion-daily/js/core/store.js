@@ -256,6 +256,13 @@ export function exportCSV(state) {
   return rows.join('\n');
 }
 
+/** Body check-ins as CSV: the waist, a measured body fat, and the waist-to-height ratio of a photo check-in. */
+export function exportBodyCSV(state) {
+  const rows = ['date,waist_cm,body_fat_pct,photo_waist_to_height'];
+  for (const b of state.body || []) rows.push([b.date, b.waistCm ?? '', b.bodyFatPct ?? '', b.photoWhtr ?? ''].map(csvCell).join(','));
+  return rows.join('\n');
+}
+
 /** Weigh-ins as CSV (kg). */
 export function exportWeightsCSV(state) {
   const rows = ['date,weight_kg,waist_cm,body_fat_pct,note'];

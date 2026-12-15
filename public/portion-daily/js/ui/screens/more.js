@@ -4,7 +4,7 @@
 // Sections live in more-*.js and register themselves in SECTIONS below.
 
 import { h, listRow, card, banner, segmented, switchRow, toast, confirmSheet, promptSheet, field } from '../dom.js';
-import { exportJSON, exportCSV, exportWeightsCSV, importJSON, download, eraseAll, loadPrevious, savePrevious } from '../../core/store.js';
+import { exportJSON, exportCSV, exportWeightsCSV, exportBodyCSV, importJSON, download, eraseAll, loadPrevious, savePrevious } from '../../core/store.js';
 import { adoptRemote } from '../../core/account.js';
 import { accountSummary } from '../account-summary.js';
 import { defaultState } from '../../core/schema.js';
@@ -107,7 +107,8 @@ function data(ctx) {
         listRow({ title: 'Save a backup file', sub: 'Everything, as one file you keep', iconName: 'download', onClick: () => { download(`portion-daily-${today}.json`, exportJSON(ctx.state), 'application/json'); toast('Backup file saved.'); } }),
         listRow({ title: 'Restore from a backup file', iconName: 'upload', onClick: () => fileInput.click() }),
         listRow({ title: 'Export the food log (CSV)', sub: 'Opens in any spreadsheet', iconName: 'share', onClick: () => download(`portion-daily-food-${today}.csv`, exportCSV(ctx.state), 'text/csv') }),
-        listRow({ title: 'Export weigh-ins (CSV)', iconName: 'share', onClick: () => download(`portion-daily-weight-${today}.csv`, exportWeightsCSV(ctx.state), 'text/csv') })),
+        listRow({ title: 'Export weigh-ins (CSV)', iconName: 'share', onClick: () => download(`portion-daily-weight-${today}.csv`, exportWeightsCSV(ctx.state), 'text/csv') }),
+        (ctx.state.body || []).length ? listRow({ title: 'Export body check-ins (CSV)', iconName: 'share', onClick: () => download(`portion-daily-body-${today}.csv`, exportBodyCSV(ctx.state), 'text/csv') }) : null),
       fileInput),
     card({ title: 'Online backup (optional)' },
       h('p', { class: 'muted', text: 'Keeps one private copy of your data on the Portion Daily server so you can restore it or move to another device. It is stored under a long random key that only this device holds, with no sign-in, and nobody can look it up. Off by default. If you sign in above you do not need this.' }),

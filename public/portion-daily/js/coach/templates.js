@@ -130,6 +130,30 @@ const T = {
   },
   logged: (d, f) => [`Logged to ${lower(d.meal)}.${d.numbers && Number.isFinite(d.leftKcal) ? (d.leftKcal >= 0 ? ` ${f.e(d.leftKcal)} left today.` : '') : ''}`, `Done, it is in ${lower(d.meal)}.`],
   weighOff: () => 'Weigh-ins are switched off for you, so I will not record a weight. More → Health check explains why.',
+  bodyImage: () => 'That is a hard feeling, and a common one. I do not comment on how anyone looks, and nothing in this app scores appearance. What I can help with is what you do each day: meals, protein, movement, sleep. If thoughts about your body take up a lot of your day, or change how you eat, talking with a doctor or a counselor helps; More → Health check lists places to start.',
+  bodyCheckinOff: () => 'Body check-ins are switched off for you, so there is no waist, body-fat or photo record here. More → Health check explains why. The diary, habits and I all work without them.',
+  bodyCheckin: (d, f) => {
+    const out = [];
+    if (d.asksPhoto) {
+      out.push(d.photoAllowed
+        ? 'I cannot see photos, and nothing else looks at them either. A photo check-in works on your own device: you mark the top of your head, the floor and the edges of your waist on a front and a side photo, and the app works out your waist as a share of your height. The photos are not kept or sent anywhere; one number is saved.'
+        : 'I cannot see photos, and the photo check-in is not offered with your health details. A tape measure does the same job: waist check-ins are under Other check-ins in More → How you track.');
+    }
+    if (d.lead && d.whtr !== null) {
+      const range = d.low !== null ? `, which a published equation turns into a body-fat range of ${d.low} to ${d.high}%` : '';
+      out.push(`Your last ${d.lead === 'photo' ? 'photo check-in' : 'waist check-in'} (${f.day(d.date)}) puts your waist at ${d.whtr.toFixed(2)} of your height${range}.`);
+      if (d.direction === 'same') out.push(`Compared with ${f.day(d.since)} that is about the same, within what the method can tell.`);
+      else if (d.direction) out.push(`Compared with ${f.day(d.since)} your waist is ${d.direction}.`);
+      else out.push('A direction shows once two check-ins of the same kind are at least four weeks apart.');
+    }
+    if (d.measuredPct !== null) out.push(`Your last measured body fat was ${d.measuredPct}% (${f.day(d.measuredDate)}).`);
+    if (!d.lead && d.measuredPct === null) {
+      if (!d.asksPhoto) out.push(d.weighingOff ? 'You can check in without a scale.' : 'Weighing is one way to check in, and it is optional.');
+      out.push(`In More → How you track, under Other check-ins, you can turn on a waist measurement, a measured body fat${d.photoAllowed ? ' or a photo check-in' : ''}; they then appear on Progress.${d.estimateAllowed ? ' From a waist and your height the app also gives a body-fat estimate, always as a range.' : ''}`);
+    }
+    out.push('These are a record for you: they set none of your targets, and every few weeks is plenty.');
+    return out.join(' ');
+  },
   weightWhat: () => 'What did the scale say? For example: "I weigh 182.4".',
   weightImplausible: () => 'That number does not look like a body weight for your height, so I have not saved it. You can enter it by hand on the Progress screen.',
   weightConfirm: (d, f) => {
@@ -404,6 +428,7 @@ const T = {
     backup: 'Open More → Backup and data. You can export a backup file, export the food log or your weigh-ins as CSV, and restore from a backup file on another device. If you sign in, the optional online backup does this for you.',
     reminder: 'A reminder at mealtimes helps most people who forget. Open More → Meals: each meal can have an alarm at its time, and your phone asks once for permission to show notifications. Logging right after eating, before you leave the table, is the habit that tends to stick.',
     install: 'In your browser\'s share or menu button, choose "Add to Home Screen". Portion Daily then opens like an app and works without a connection; packaged-food search and the cloud voice are the only parts that need one.',
+    bodyCheckin: 'Weighing is one way to check in, and it is optional. In More → How you track, under Other check-ins, you can turn on a waist measurement, a measured body fat, or a photo check-in, and they appear on Progress. For the photo check-in you mark your own outline on a front and a side photo: the photos stay on your device and are not kept, and only your waist as a share of your height is saved. These are a record for you: they set none of your targets, and every few weeks is plenty.',
     weigh: 'Open Progress and use the weight card at the top. A morning reading before eating is the most consistent, and the app follows the trend rather than any single number.',
     water: 'The Water card is on Today; one tap adds a glass. You can also tell me, for example "I drank 500 ml".',
     steps: 'The Activity card on Today takes your steps (or active calories, if you chose that in More → How you track). They are for your own record: food targets are never raised for exercise.',
@@ -464,6 +489,7 @@ const T = {
 
 // The "why" behind an answer, for "tell me more" and "why?".
 const MORE = {
+  bodyCheckin: 'In pooled studies a waist under half of height goes with lower risk of diabetes and heart disease, and the ratio sorts people better than weight for height does. The body-fat figure is an equation, not a measurement: against a scan it is off by about 4 points for a typical person, and the photo method has not been checked against a scan at all, which is why you see a range. For the same person measured the same way, the change over months is the useful part.',
   status: 'The targets are shown as ranges on purpose: within 10% of your calories, and at least 90% of your protein, counts as on target. A day is one data point; the plan is judged over weeks.',
   left: 'What is "left" is simply your target minus what you have logged. Exercise is not added to it: watch estimates of energy burned are unreliable, and your weight trend already reflects how active you are.',
   leftOver: 'After a day over target the app changes nothing, and neither should you: cutting back the next day tends to start a cycle of restriction and overeating. People who treat a slip as ordinary do better over time than people who try to pay it back.',

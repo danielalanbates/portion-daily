@@ -517,7 +517,13 @@ def check_food_rules_block_logging(s):
     page.locator('#tabbar [data-tab="add"]').click()
     page.get_by_text("Your food rules are on").wait_for(timeout=3000)
     page.get_by_label("Search foods").fill("oat bar")
-    page.get_by_text("1 result hidden by your food rules").wait_for(timeout=5000)
+    # The packaged hit (oats, sugar, peanuts) is hidden. Once the full food table has loaded, a common
+    # food with peanuts is hidden as well, so the count is 1 or 2 depending on which arrived first
+    # (seen on the live site, 2026-12-15): wait for the packaged search to finish, then read the count.
+    page.get_by_text("No packaged foods matched").wait_for(timeout=8000)
+    note = page.get_by_text(re.compile(r"^\d+ results? hidden by your food rules\.$"))
+    note.wait_for(timeout=5000)
+    assert int(note.inner_text().split()[0]) >= 1, note.inner_text()
     assert page.get_by_role("button", name="Test Oat Bar").count() == 0, "a blocked food must not be offered"
     # a blocked custom food cannot be saved either
     page.get_by_label("Search foods").fill("")
@@ -1345,6 +1351,99 @@ def check_dark_theme(s):
     s.shot("welcome-dark")
 
 
+def check_body_checkins_by_choice(s):
+    """Waist, measured body fat and the photo check-in: all optional, on the device, and never a target."""
+    mock_api(s)
+    page = s.open()
+    run_setup(s)
+    sent = []
+    page.on("request", lambda r: sent.append((r.method, r.url, len(r.post_data or ""))))
+    targets = page.evaluate("() => JSON.stringify(window.portionDaily.state.plan.targets || null)")
+    # nothing is asked for and nothing shows until the person chooses a check-in
+    s.go("/progress")
+    page.get_by_role("heading", name="Weight", exact=True).wait_for(timeout=4000)
+    assert page.get_by_role("heading", name="Body check-ins").count() == 0
+    assert page.evaluate("() => window.portionDaily.state.prefs.body") == {"waist": False, "bodyFat": False, "photo": False}
+    s.go("/more/tracking")
+    for name in ("Waist", "Measured body fat", "Photo check-in"):
+        page.get_by_role("switch", name=re.compile("^" + name)).check(force=True)
+    assert page.evaluate("() => window.portionDaily.state.prefs.body") == {"waist": True, "bodyFat": True, "photo": True}
+    s.go("/progress")
+    card = page.locator(".card", has=page.get_by_role("heading", name="Body check-ins"))
+    card.wait_for(timeout=4000)
+    assert "Nothing here is required" in card.inner_text()
+    # a waist: 36 in at 5 ft 11 in is 0.51 of height; the body-fat estimate is a range
+    card.get_by_role("button", name="Log waist").click()
+    page.get_by_label("Waist (in)").fill("36")
+    click(page, "Save", exact=True)
+    page.locator("[data-body='tape']").wait_for(timeout=4000)
+    text = card.inner_text()
+    assert "36 in" in text and "0.51" in text and "21–29%" in text, text
+    assert "A direction shows once two check-ins" in text, text
+    card.get_by_role("button", name="About these numbers").click()
+    about = page.get_by_role("dialog", name="About these numbers")
+    about.wait_for(timeout=3000)
+    assert "waist under half your height (0.50)" in about.inner_text() and "within 4 points of a scan" in about.inner_text() and "None of this sets your calories" in about.inner_text(), about.inner_text()
+    click(page, "Close", exact=True)
+    assert page.evaluate("() => window.portionDaily.state.body.map(b => [b.waistCm, b.photoWhtr || null])") == [[91.4, None]]
+    s.shot("body-waist")
+    # a measured body fat is recorded; the plan uses it only when asked
+    card.get_by_role("button", name="Log body fat").click()
+    page.get_by_label("Body fat (%)").fill("23.5")
+    click(page, "Save", exact=True)
+    page.get_by_text("Measured body fat: 23.5%").wait_for(timeout=4000)
+    assert page.evaluate("() => window.portionDaily.state.profile.bodyFatPct") is None
+    # the photo check-in: two photos, four marks each, one number saved
+    card.get_by_role("button", name="Photo check-in").click()
+    sheet = page.get_by_role("dialog")
+    sheet.get_by_text("The photos stay on this device").wait_for(timeout=4000)
+    shot = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "public", "portion-daily", "icons", "icon-512.png")
+    for view, nxt in (("front", "Next: the side photo"), ("side", "See the result")):
+        page.locator(f"input[data-pick='{view}']").set_input_files(shot)
+        page.locator(f"[data-photo-step='{view}'] .mark-stage canvas").wait_for(timeout=5000)
+        go_on = sheet.get_by_role("button", name=nxt)
+        assert go_on.is_disabled(), "the marks must be placed before going on"
+        for mark, there, back in (("top", "ArrowDown", "ArrowUp"), ("bottom", "ArrowUp", "ArrowDown"), ("left", "ArrowLeft", "ArrowRight"), ("right", "ArrowRight", "ArrowLeft")):
+            handle = page.locator(f".mark[data-mark='{mark}']")
+            handle.focus()
+            page.keyboard.press(there)
+            page.keyboard.press(back)
+        assert not go_on.is_disabled()
+        if view == "front":
+            s.shot("body-photo-marks")
+        go_on.click()
+        if view == "front":
+            page.locator("[data-photo-step='pickSide']").wait_for(timeout=3000)
+    result = page.locator("[data-photo-result]")
+    result.wait_for(timeout=4000)
+    ratio = float(result.get_attribute("data-photo-result"))
+    assert abs(ratio - 0.771) < 0.01, ratio   # a square test image with the starting marks
+    assert "Experimental" in sheet.inner_text() and "sets none of your targets" in sheet.inner_text()
+    s.shot("body-photo-result")
+    sheet.get_by_role("button", name="Save this check-in").click()
+    page.locator("[data-next-photo]").wait_for(timeout=4000)
+    assert page.locator("canvas.mark-photo").count() == 0, "no photo is left on the page"
+    row = page.evaluate("() => window.portionDaily.state.body")
+    assert len(row) == 1 and sorted(row[0].keys()) == ["bodyFatPct", "date", "photoWhtr", "waistCm"] and abs(row[0]["photoWhtr"] - ratio) < 1e-9, row
+    saved = page.evaluate("() => JSON.stringify(window.portionDaily.state)")
+    assert "data:image" not in saved and "blob:" not in saved
+    assert card.get_by_role("button", name="Photo check-in").count() == 0, "the next photo check-in opens in three weeks"
+    # no request carried a photo anywhere, and the plan's numbers did not move
+    posts = [r for r in sent if r[0] != "GET"]
+    assert all(r[2] < 5000 for r in posts), posts
+    assert not [r for r in sent if "/photo" in r[1] or "/body" in r[1].split("/api/")[-1] and "/api/" in r[1]], sent
+    assert page.evaluate("() => JSON.stringify(window.portionDaily.state.plan.targets || null)") == targets
+    # the history lists the check-in; deleting it clears every figure
+    card.get_by_role("button", name="History").click()
+    hist = page.get_by_role("dialog", name="Body check-ins")
+    hist.wait_for(timeout=3000)
+    assert "waist 36 in" in hist.inner_text() and "photo ratio 0.77" in hist.inner_text() and "body fat 23.5% (measured)" in hist.inner_text(), hist.inner_text()
+    hist.get_by_role("button", name=re.compile("^Delete the check-in")).click()
+    click(page, "Delete", exact=True)
+    page.wait_for_function("() => window.portionDaily.state.body.length === 0", timeout=4000)
+    assert "Nothing here is required" in card.inner_text()
+
+
 CHECKS = [
     (check_coach_pick_and_weekly_balance, {}),
     (check_shell_loads, {}),
@@ -1358,6 +1457,7 @@ CHECKS = [
     (check_setup_rejects_impossible_values, {}),
     (check_log_food_three_ways, {}),
     (check_brand_foods_search_and_barcode, {}),
+    (check_body_checkins_by_choice, {}),
     (check_food_rules_block_logging, {}),
     (check_plan_my_day, {}),
     (check_progress_trend_and_weigh_in, {}),

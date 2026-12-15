@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portion Daily — free food diary and nutrition coach</title>
+<meta name="description" content="Portion Daily is a free food diary and nutrition coach. Log meals in seconds, get targets that adapt to your own results, and a coach that meets you at your level. No ads, optional sign-in, works offline.">
+<meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1411" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Portion Daily">
+<meta name="application-name" content="Portion Daily">
+<meta name="format-detection" content="telephone=no">
+<link rel="canonical" href="https://batesai.org/portion-daily/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Portion Daily">
+<meta property="og:title" content="Portion Daily — free food diary and nutrition coach">
+<meta property="og:description" content="Log meals in seconds, get targets that adapt to your own results, and a coach that meets you at your level. No ads, optional sign-in, works offline.">
+<meta property="og:url" content="https://batesai.org/portion-daily/">
+<meta property="og:image" content="https://batesai.org/portion-daily/icons/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<!-- Home screen icon (iPhone and iPad). A new file name each time the icon changes, because iOS keeps an icon it has fetched before. -->
+<link rel="apple-touch-icon" href="/portion-daily/icons/touch-icon-plate-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/portion-daily/icons/touch-icon-plate-180.png">
+<link rel="apple-touch-icon" sizes="167x167" href="/portion-daily/icons/touch-icon-plate-167.png">
+<link rel="apple-touch-icon" sizes="152x152" href="/portion-daily/icons/touch-icon-plate-152.png">
+<link rel="apple-touch-icon" sizes="120x120" href="/portion-daily/icons/touch-icon-plate-120.png">
+<link rel="stylesheet" href="./styles.css">
+<script src="./js/boot-theme.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Portion Daily",
+  "url": "https://batesai.org/portion-daily/",
+  "applicationCategory": "HealthApplication",
+  "operatingSystem": "Any (web browser)",
+  "browserRequirements": "Requires JavaScript",
+  "description": "A free food diary and nutrition coach. Log meals in seconds, get targets that adapt to your own results, and a coach that meets you at your level. No ads, optional sign-in, works offline.",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "featureList": [
+    "Food diary with search, barcode scanning, recipes and saved meals",
+    "Calorie and macro targets that adapt to your weight trend",
+    "Coaching for every skill level, from habits to full macro tracking",
+    "Planned diet phases and maintenance breaks",
+    "Works offline; your data stays on your device"
+  ],
+  "author": { "@type": "Organization", "name": "Bates LLC", "url": "https://batesai.org" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app" id="app">
+  <header class="top" id="top">
+    <button class="icon-btn" id="top-back" type="button" aria-label="Back" hidden>
+      <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h1 class="top-title" id="top-title">Portion Daily</h1>
+    <div class="top-actions" id="top-actions"></div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <noscript>
+      <section class="card">
+        <h2 class="card-title">Portion Daily needs JavaScript</h2>
+        <p>Portion Daily is a free food diary and nutrition coach that runs entirely in your browser. Turn JavaScript on to use it.</p>
+      </section>
+    </noscript>
+    <section class="card" id="boot-card">
+      <p class="muted" id="boot-text">Loading your diary…</p>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Sections">
+    <a class="tab" href="#/today" data-tab="today">
+      <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7M6 10v9h12v-9M10 19v-5h4v5"/></svg>
+      <span class="tab-label">Today</span>
+    </a>
+    <a class="tab" href="#/progress" data-tab="progress">
+      <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 19h16M7 16v-5M12 16V6M17 16v-8"/></svg>
+      <span class="tab-label">Progress</span>
+    </a>
+    <a class="tab tab-add" href="#/add" data-tab="add" aria-label="Add food">
+      <span class="tab-plus"><svg class="icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span class="tab-label">Add</span>
+    </a>
+    <a class="tab" href="#/coach" data-tab="coach">
+      <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M5 5h14v10H10l-5 4z"/></svg>
+      <span class="tab-label">Coach</span>
+    </a>
+    <a class="tab" href="#/more" data-tab="more">
+      <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+      <span class="tab-label">More</span>
+    </a>
+  </nav>
+</div>
+
+<div id="sheet-root"></div>
+<div id="toast-root" role="status" aria-live="polite"></div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

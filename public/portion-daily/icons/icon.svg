@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Portion Daily">
+  <!-- Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org
+       A plate split the way the app coaches: half vegetables, a quarter protein, a quarter carbs.
+       The PNG icons (apple-touch-icon, 192, 512, maskable) are drawn by tools/portion-daily/make_icons.py to match. -->
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#278f5c"/><stop offset="1" stop-color="#155a39"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <circle cx="256" cy="256" r="184" fill="#fafaf7"/>
+  <circle cx="256" cy="256" r="171" fill="#eceee9"/>
+  <path d="M256 102A154 154 0 0 0 256 410Z" fill="#34b864"/>
+  <path d="M256 256V102A154 154 0 0 1 410 256Z" fill="#e87a4c"/>
+  <path d="M256 256H410A154 154 0 0 1 256 410Z" fill="#f2c14e"/>
+  <path d="M256 98V414M256 256H414" stroke="#fafaf7" stroke-width="11"/>
+</svg>

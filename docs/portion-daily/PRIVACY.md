@@ -1,0 +1,28 @@
+# Portion Daily: what happens to your data
+
+Portion Daily keeps your diary on your device. Signing in is optional: it uses
+the same BatesAI account (Google sign-in, or a BatesAI email and password) as every batesai.org app. Passwords are stored only as a salted, slow hash.
+
+| Data | Where it lives | Leaves the device? |
+|---|---|---|
+| Food diary, weight, targets, habits, health-check answers, coach conversation | In the browser's storage on this device | No |
+| BatesAI account (only if you sign in) | One copy of your whole diary document in your account, so it follows you to other devices | Yes, while you are signed in and sync is on. Remove it any time in More → Backup and data; deleting your BatesAI account deletes it too |
+| A food search or a barcode | Sent to the Portion Daily API, which asks Open Food Facts | Yes: the search words or the barcode, nothing about you |
+| Backup (off unless you turn it on) | A copy of your data under a random device code | Yes, when you turn it on. Delete it any time in More → Backup and data |
+| Community (off unless you join) | A display name you choose and weekly counts: days logged, weigh-ins, habit days | Yes, when you join. Never weight, calories or foods |
+| Cloud voice for the coach (on by default; turn it off in More → Coach) | Your chat message, the last few messages and the numbers behind the reply go to our server, where a language model (Cloudflare Workers AI) rewords the reply | Yes, while it is on. Not stored. Health-check answers are never sent. Off automatically when the health check is skipped or flags a safety concern |
+| "Describe what you ate" on Add, while the cloud voice is on | The words you type in that box go to our server, where a language model (Cloudflare Workers AI) splits them into food names and amounts | Yes, while the cloud voice is on. Not stored. With it off, the words are read on your device only |
+| "Snap a photo" on Add, while the cloud voice is on | A small copy of the photo you take (shrunk on your device to at most 768 px) goes to our server, where a vision model (Cloudflare Workers AI) names the foods it sees | Yes, while the cloud voice is on, and only when you take a photo. Not stored. With the cloud voice off, the photo button only explains how to turn it on |
+
+- No advertising, no tracking scripts, no sale of data.
+- The API keeps per-day counters to limit abuse. It does not keep what you
+  type.
+- Messages about medicines, symptoms, pregnancy, eating-disorder behaviors
+  and similar topics are answered with fixed text on your device and are not
+  sent to any model.
+- You can export everything as a file, and erase everything, in
+  More → Backup and data.
+- Portion Daily gives general wellness guidance. It is not a medical device
+  and does not replace advice from a clinician who knows you.
+
+Questions: help@batesai.org

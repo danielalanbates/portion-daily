@@ -163,7 +163,7 @@ function cleanFood(f, fallbackSource = 'custom') {
   // known here, so a starred label food came back as "custom:fdc:…" after a
   // reload and dropped out of Favorites: put those ids back.
   const rawId = String(f.id || '').replace(/^custom:(fdc:\d+)$/, '$1');
-  const id = /^(usda|off|fdc|custom|recipe):/.test(rawId) ? rawId : `custom:${rawId || uid()}`;
+  const id = /^(usda|off|fdc|custom|recipe|rest):/.test(rawId) ? rawId : `custom:${rawId || uid()}`;
   return {
     id,
     name: String(f.name).slice(0, 120),
@@ -188,13 +188,13 @@ function cleanFood(f, fallbackSource = 'custom') {
  * A food's source decides its verified mark (engine/verify.js, rule Q1), so
  * a saved food keeps a verified source only when its id bears it out: USDA
  * data has a "usda:" id, a USDA label an "fdc:" id, and a reviewed product a
- * barcode id with what it was checked against. Anything else is the
- * person's own.
+ * barcode id ("off:") or a bundled restaurant-dish id ("rest:") with what it
+ * was checked against. Anything else is the person's own.
  */
 function honestSource(source, id, f) {
   if (source === 'usda' && !id.startsWith('usda:')) return 'custom';
   if (source === 'fdc' && !id.startsWith('fdc:')) return 'custom';
-  if (source === 'checked' && !(id.startsWith('off:') && isObj(f.check))) return 'custom';
+  if (source === 'checked' && !((id.startsWith('off:') || id.startsWith('rest:')) && isObj(f.check))) return 'custom';
   return source;
 }
 

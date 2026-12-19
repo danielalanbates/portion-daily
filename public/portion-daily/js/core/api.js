@@ -8,6 +8,7 @@
 // only after the user has switched that feature on (callers check the pref).
 
 import { offQueries, rankPackaged, dedupe, coverage } from '../data/packaged.js';
+import { searchRestaurants } from '../data/restaurants.js';
 import { nameIn, nameFits, cleanFoodLanguage } from '../data/language.js';
 import { BRANDS, createBrandIndex } from '../data/brands.js';
 
@@ -299,6 +300,9 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
   const fromLabels = page === 1 ? labelSearch(query) : Promise.resolve([]);
   // So are the foods that passed the app's own review (rules Q1–Q8).
   const fromChecked = page === 1 ? searchChecked(qs.words.join(' ')) : Promise.resolve([]);
+  // And the reviewed restaurant dishes bundled with the app (data/restaurants.js):
+  // the only source that holds menu items, and it works offline.
+  const fromRestaurants = page === 1 ? searchRestaurants(qs.words.join(' ')) : [];
   // Several short searches asked side by side (see offQueries), so one slow
   // or failing request never hides the others' results.
   const bareOnes = [];
@@ -314,7 +318,7 @@ export async function searchPackaged(query, page = 1, { timeout = 8000 } = {}) {
   // Label products go first, so the label wins when both sources hold a barcode.
   // The label index is a few static files: it has usually answered by now.
   // A verified food comes before the same barcode from Open Food Facts, so `dedupe` keeps the verified one.
-  let list = [...(await soon(fromLabels, 1500, [])), ...(await soon(fromChecked, 1200, [])), ...answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []))];
+  let list = [...(await soon(fromLabels, 1500, [])), ...(await soon(fromChecked, 1200, [])), ...fromRestaurants, ...answers.flatMap((a) => (a.status === 'fulfilled' ? a.value : []))];
   const seenCodes = new Set();
   noLabelSeen.set(qs.words.join(' '), bareOnes
     .map((b) => ({ ...b, cover: coverage(b, qs.words) }))

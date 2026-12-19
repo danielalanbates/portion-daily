@@ -445,8 +445,20 @@ SCIENCE.md Q1–Q8; read them before changing anything here.
   method, reviewer, note and date). Search and barcode lookups read only
   `foods_checked`.
 - **Order in the app** (`core/api.js`): search = USDA labels, then verified
-  foods, then Open Food Facts, with the same barcode shown once (the earlier
+  foods, then bundled restaurant dishes, then Open Food Facts, with the same barcode shown once (the earlier
   source wins); barcode = USDA label, then verified, then Open Food Facts.
+- **Restaurant dishes, bundled** (`js/data/restaurants.js`, Dec 19 2026):
+  menu items are in none of the other sources — no USDA menus, no retail
+  label index, and the one Open Food Facts entry for the first dish claimed
+  an impossible 1,160 kcal per 100 g (pure fat is 900), so the app drops it
+  and the search came back empty. Each entry is read off the restaurant's
+  own published panel, passes `checkNumbers`, and carries `source:
+  'checked'` with `check: { method: 'manufacturer-site', on }` under a
+  `rest:` id, so it ranks with the verified foods, shows the mark, and works
+  offline. First dish: IHOP Big Steak Omelette (556 g: 1,010 kcal, 64 g
+  protein, 68 g fat, 37 g carbs). The same entry belongs in the Worker's
+  `foods_checked` table when a reviewer confirms it there; the bundled table
+  is what the app searches until then.
 - **Reviewing** (a person or an AI agent; this is the "checked by you" part):
 
   ```bash

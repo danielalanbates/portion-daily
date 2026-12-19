@@ -30,9 +30,12 @@ test('Q1: a saved food keeps a verified source only when its id bears it out', (
     { id: 'custom:xyz', name: 'Bar 3', source: 'checked', check: { method: 'label-photo', on: '2026-12-15' }, per100 },  // not a barcode id
     { id: 'off:3017620422003', name: 'Spread', source: 'checked', check: { method: 'label-photo', on: '2026-12-15', extra: 'x' }, per100 },
     { id: 'usda:171705', name: 'Avocado', source: 'usda', per100 },
+    { id: 'rest:ihop-big-steak-omelette', name: 'Big Steak Omelette', source: 'checked', check: { method: 'manufacturer-site', on: '2026-12-19' }, per100 },
+    { id: 'rest:fake-dish', name: 'Fake Dish', source: 'checked', per100 },  // no record of the check
   ]).custom;
   assert.deepEqual(foods.map((f) => [f.name, f.source, checkmark(f).verified]), [
     ['My granola', 'custom', false], ['Bar', 'custom', false], ['Bar 2', 'custom', false], ['Bar 3', 'custom', false], ['Spread', 'checked', true], ['Avocado', 'usda', true],
+    ['Big Steak Omelette', 'checked', true], ['Fake Dish', 'custom', false],
   ]);
   assert.deepEqual(foods[4].check, { method: 'label-photo', on: '2026-12-15' });
 });
@@ -55,7 +58,7 @@ test('in search, a verified food replaces the same barcode from Open Food Facts 
   assert.deepEqual(list.map((f) => f.source), ['checked', 'off']);
   assert.equal(list[0].per100.kcal, 357);
   const api = src('js/core/api.js');
-  assert.match(api, /\[\.\.\.\(await soon\(fromLabels, 1500, \[\]\)\), \.\.\.\(await soon\(fromChecked, 1200, \[\]\)\), \.\.\.answers/);
+  assert.match(api, /\[\.\.\.\(await soon\(fromLabels, 1500, \[\]\)\), \.\.\.\(await soon\(fromChecked, 1200, \[\]\)\), \.\.\.fromRestaurants, \.\.\.answers/);
   // A barcode: the USDA label, then a reviewed food, then Open Food Facts.
   const look = api.slice(api.indexOf('export async function lookupBarcode'));
   assert.ok(look.indexOf('lookupChecked(c)') > 0 && look.indexOf('lookupChecked(c)') < look.indexOf('`/barcode/${c}`'));
